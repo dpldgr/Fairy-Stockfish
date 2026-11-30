@@ -175,6 +175,12 @@ class MandatoryGameEnd(unittest.TestCase):
                 self.assertTrue(any(f" score {score} " in line for line in lines), lines)
                 self.assertEqual(lines[-1], "bestmove h8g7")
 
+    def test_ply_cap_does_not_filter_perft_moves(self):
+        position = "fen 7k/8/8/8/3K4/8/8/Q7 b - - 0 3"
+        self.assert_end(position, variant="ply-cap-draw")
+        self.send("go perft 1")
+        self.assertEqual(self.read_until("Nodes searched:")[-1], "Nodes searched: 3")
+
     def test_ordinary_endings_take_precedence_over_ply_cap(self):
         mate_in_one = "fen 7k/5Q2/5K2/8/8/8/8/8 w - - 0 2"
         lines = self.search(mate_in_one, "ply-cap-mate", "f7g7")
