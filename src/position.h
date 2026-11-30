@@ -432,6 +432,7 @@ public:
   void remove_piece(Square s);
 
 private:
+  bool game_ply_limit_reached() const;
   bool is_rule_game_end(Value& result, int ply, int countStarted,
                         bool mandatory, int repetitionCount) const;
   // Initialization helpers (used while setting up a position)
@@ -1362,7 +1363,20 @@ inline bool Position::is_draw(int ply) const {
 }
 
 inline bool Position::is_game_end(Value& result, int ply) const {
-  return is_immediate_game_end(result, ply) || is_optional_game_end(result, ply);
+  if (is_immediate_game_end(result, ply))
+      return true;
+  if (game_ply_limit_reached())
+  {
+      result = MoveList<LEGAL>(*this).size() ? convert_mate_value(var->gamePlyLimitValue, ply)
+               : checkers()                ? checkmate_value(ply)
+                                           : stalemate_value(ply);
+      return true;
+  }
+  return is_optional_game_end(result, ply);
+}
+
+inline bool Position::game_ply_limit_reached() const {
+  return var->gamePlyLimitRule > 0 && gamePly >= var->gamePlyLimitRule;
 }
 
 inline Color Position::side_to_move() const {
@@ -1584,8 +1598,16 @@ inline int Position::pawns_on_same_color_squares(Color c, Square s) const {
 }
 
 inline Key Position::key() const {
-  return st->rule50 < 14 ? st->key
-                         : st->key ^ make_key((st->rule50 - 14) / 8);
+  Key key = st->rule50 < 14 ? st->key : st->key ^ make_key((st->rule50 - 14) / 8);
+  if (var->gamePlyLimitRule)
+  {
+      // Exact remaining plies and the configured outcome affect search values.
+      // Keep these out of the raw position key used for repetition.
+      const auto remaining = uint32_t(var->gamePlyLimitRule - gamePly);
+      const auto outcome = var->gamePlyLimitValue > VALUE_DRAW ? 1 : var->gamePlyLimitValue < VALUE_DRAW ? 2 : 0;
+      key ^= make_key((uint64_t{1} << 63) | (uint64_t{remaining} << 2) | outcome);
+  }
+  return key;
 }
 
 inline Key Position::pawn_key() const {

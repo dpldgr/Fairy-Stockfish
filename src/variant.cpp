@@ -3484,6 +3484,16 @@ void VariantMap::add(std::string s, Variant* v, bool configured) {
   if (!v)
       return;
 
+  if (v->gamePlyLimitRule < 0
+      || (v->gamePlyLimitValue != VALUE_DRAW && v->gamePlyLimitValue != VALUE_MATE
+          && v->gamePlyLimitValue != -VALUE_MATE))
+  {
+      std::cerr << "Variant '" << s << "': gamePlyLimitRule must be a nonnegative integer and "
+                << "gamePlyLimitValue must be win, loss or draw." << std::endl;
+      delete v;
+      return;
+  }
+
   if (v->nMoveRule < 0 || v->mandatory_n_move_rule() < v->nMoveRule)
   {
       std::cerr << "Variant '" << s << "': nMoveRuleMandatory must be >= nMoveRule >= 0." << std::endl;

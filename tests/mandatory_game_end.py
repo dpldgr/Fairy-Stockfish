@@ -44,6 +44,32 @@ nFoldRuleMandatory = 2
 
 [invalid-fold-overflow:chess]
 nFoldRuleMandatory = 256
+
+[ply-cap-draw:chess]
+gamePlyLimitRule = 4
+
+[ply-cap-win:ply-cap-draw]
+gamePlyLimitValue = win
+
+[ply-cap-loss:ply-cap-draw]
+gamePlyLimitValue = loss
+
+[ply-cap-off:ply-cap-draw]
+gamePlyLimitRule = 0
+
+[ply-cap-mate:ply-cap-draw]
+gamePlyLimitRule = 3
+stalemateValue = loss
+
+[invalid-ply-cap:chess]
+gamePlyLimitRule = -1
+
+[invalid-ply-cap-value:chess]
+gamePlyLimitRule = 4
+gamePlyLimitValue = none
+
+[invalid-ply-cap-format:chess]
+gamePlyLimitRule = invalid
 """
 
 
@@ -84,10 +110,10 @@ class MandatoryGameEnd(unittest.TestCase):
                 return lines
         raise RuntimeError(f"Engine exited without {prefix!r}")
 
-    def search(self, position, variant="chess"):
+    def search(self, position, variant="chess", searchmove=None):
         self.send(f"setoption name UCI_Variant value {variant}")
         self.send(f"position {position}")
-        self.send("go depth 1")
+        self.send("go depth 1" + (f" searchmoves {searchmove}" if searchmove else ""))
         return self.read_until("bestmove ")
 
     def assert_end(self, position, score="cp 0", variant="chess"):
@@ -130,6 +156,37 @@ class MandatoryGameEnd(unittest.TestCase):
         for variant in ("mandatory-moves", "mandatory-folds", "mandatory-disabled"):
             self.assertIn(f"var {variant} ", options)
         for variant in ("invalid-moves", "invalid-folds", "invalid-fold-overflow"):
+            self.assertNotIn(f"var {variant} ", options)
+
+    def test_ply_cap_at_root(self):
+        before = "startpos moves e2e4 d7d5 e4d5"
+        at = before + " d8d5"
+        self.assert_can_play(before, "ply-cap-draw")
+        self.assert_end(at, variant="ply-cap-draw")
+        self.assert_end("fen " + QUIET_FEN.format(0), variant="ply-cap-draw")
+        self.assert_can_play(at, "ply-cap-off")
+
+    def test_ply_cap_search_scores(self):
+        position = "fen 7k/8/8/8/3K4/8/8/Q7 b - - 0 2"
+        for variant, score in (("ply-cap-draw", "cp 0"), ("ply-cap-win", "mate -1"),
+                               ("ply-cap-loss", "mate 1")):
+            with self.subTest(variant=variant):
+                lines = self.search(position, variant, "h8g7")
+                self.assertTrue(any(f" score {score} " in line for line in lines), lines)
+                self.assertEqual(lines[-1], "bestmove h8g7")
+
+    def test_ordinary_endings_take_precedence_over_ply_cap(self):
+        mate_in_one = "fen 7k/5Q2/5K2/8/8/8/8/8 w - - 0 2"
+        lines = self.search(mate_in_one, "ply-cap-mate", "f7g7")
+        self.assertTrue(any(" score mate 1 " in line for line in lines), lines)
+        self.assert_end(mate_in_one + " moves f7g7", "mate 0", "ply-cap-mate")
+        self.assert_end("fen 7k/5Q2/6K1/8/8/8/8/8 b - - 0 2", "mate 0", "ply-cap-mate")
+
+    def test_invalid_ply_caps_are_rejected(self):
+        options = " ".join(self.options)
+        for variant in ("ply-cap-draw", "ply-cap-win", "ply-cap-loss", "ply-cap-off"):
+            self.assertIn(f"var {variant} ", options)
+        for variant in ("invalid-ply-cap", "invalid-ply-cap-value", "invalid-ply-cap-format"):
             self.assertNotIn(f"var {variant} ", options)
 
 

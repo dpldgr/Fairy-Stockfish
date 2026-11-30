@@ -2287,8 +2287,9 @@ void Tablebases::rank_root_moves(Position& pos, Search::RootMoves& rootMoves) {
         ProbeDepth = 0;
     }
 
-    // Existing tablebases do not encode baring, burning, area or range-jump rules.
-    if (pos.baring_rule() || pos.variant()->hasBurn || pos.variant()->tenjikuTripleStepPieceTypes || pos.variant()->hasTypedAttacks)
+    // Existing tablebases do not encode ply caps, baring, burning, area or range-jump rules.
+    if (pos.variant()->gamePlyLimitRule || pos.baring_rule() || pos.variant()->hasBurn
+        || pos.variant()->tenjikuTripleStepPieceTypes || pos.variant()->hasTypedAttacks)
         Cardinality = 0;
 
     if (Cardinality >= popcount(pos.pieces()) && !pos.can_castle(ANY_CASTLING))

@@ -4853,6 +4853,11 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
 }
 
 bool Position::is_mandatory_game_end(Value& result, int repetitionCount) const {
+  if (game_ply_limit_reached())
+  {
+      result = var->gamePlyLimitValue;
+      return true;
+  }
   return is_rule_game_end(result, 0, 0, true, repetitionCount);
 }
 
