@@ -26,6 +26,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "apiutil.h"
 #include "bitboard.h"
 #include "misc.h"
 #include "movegen.h"
@@ -470,6 +471,12 @@ void Position::init() {
 
 Key Position::material_key(EndgameEval e) const {
   return st->materialKey ^ Zobrist::endgame[e];
+}
+
+Key Position::material_count_key(Piece pc, int occurrence) {
+  // The board and hand together can contain more copies than fit on the board.
+  return occurrence < SQUARE_NB ? Zobrist::psq[pc][occurrence]
+                                : make_key((uint64_t{pc} << 32) | uint32_t(occurrence));
 }
 
 
@@ -4853,12 +4860,51 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
 }
 
 bool Position::is_mandatory_game_end(Value& result, int repetitionCount) const {
+  if (is_insufficient_material_draw())
+  {
+      result = VALUE_DRAW;
+      return true;
+  }
   if (game_ply_limit_reached())
   {
       result = var->gamePlyLimitValue;
       return true;
   }
   return is_rule_game_end(result, 0, 0, true, repetitionCount);
+}
+
+bool Position::is_insufficient_material_draw() const {
+  if (var->orthodoxInsufficientMaterial)
+      return !pieces(PAWN, ROOK) && !pieces(QUEEN)
+          && has_insufficient_material(WHITE, *this) && has_insufficient_material(BLACK, *this);
+
+  if (!var->uses_material_combo_draws())
+      return false;
+
+  const auto& combos = var->insufficientMaterialCombos;
+  const int handPieces = count_in_hand(ALL_PIECES);
+  const int totalPieces = count<ALL_PIECES>() + handPieces;
+  if (std::none_of(combos.begin(), combos.end(),
+                   [totalPieces](const auto& combo) { return combo.totalPieces == totalPieces; }))
+      return false;
+
+  Key key = st->materialKey;
+  if (handPieces)
+      for (Color color : {WHITE, BLACK})
+          for (PieceSet types = piece_types(); types;)
+          {
+              PieceType pt = pop_lsb(types);
+              for (int occurrence = count(color, pt); occurrence < count_with_hand(color, pt); ++occurrence)
+                  key ^= material_count_key(make_piece(color, pt), occurrence);
+          }
+
+  for (const auto& combo : combos)
+      if (combo.totalPieces == totalPieces && combo.key == key
+          && std::all_of(combo.counts.begin(), combo.counts.end(), [this](const auto& entry) {
+                 return count_with_hand(color_of(entry.first), type_of(entry.first)) == entry.second;
+             }))
+          return true;
+  return false;
 }
 
 bool Position::is_rule_game_end(Value& result, int ply, int countStarted,

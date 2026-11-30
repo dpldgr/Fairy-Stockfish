@@ -544,6 +544,44 @@ namespace {
             && parse_piece_symbol_list(v, token.substr(1, token.size() - 2), pieces);
     }
 
+    bool parse_insufficient_material_combos(Variant* v, const std::string& value) {
+        v->insufficientMaterialCombos.clear();
+        std::string text = trim(value.substr(0, value.find('#')));
+        if (text == "-")
+            return true;
+
+        for (size_t start = text.find_first_not_of(" \t"); start != std::string::npos;)
+        {
+            const size_t end = text.find('}', start);
+            if (text[start] != '{' || end == std::string::npos)
+                return false;
+            const std::string contents = trim(text.substr(start + 1, end - start - 1));
+            if (contents.empty() || contents.back() == ',')
+                return false;
+
+            auto& combo = v->insufficientMaterialCombos.emplace_back();
+            std::map<Piece, int> counts;
+            std::stringstream tokens(contents);
+            for (std::string token; std::getline(tokens, token, ',');)
+            {
+                token = trim(token);
+                bool ambiguous;
+                const PieceType pt = piece_type_by_symbol(v, token, &ambiguous);
+                if (token.empty() || ambiguous || pt == NO_PIECE_TYPE)
+                    return false;
+                const Color color = token == Variant::white_symbol(token) ? WHITE : BLACK;
+                const Piece pc = make_piece(color, pt);
+                if (token != v->pieceToSymbol[pc] && token != v->pieceToSymbolSynonyms[pc])
+                    return false;
+                combo.key ^= Position::material_count_key(pc, counts[pc]++);
+                ++combo.totalPieces;
+            }
+            combo.counts.assign(counts.begin(), counts.end());
+            start = text.find_first_not_of(" \t", end + 1);
+        }
+        return !v->insufficientMaterialCombos.empty();
+    }
+
     // Both colours are the legacy default. Qualifiers refer to the source's
     // colour, never to White/Black or the side currently making a query.
     bool parse_range_jump_blockers(const Variant* v, const std::string& value, PieceSet& friends, PieceSet& enemies) {
@@ -1841,6 +1879,16 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
     parse_attribute("soldierPromotionRank", v->soldierPromotionRank);
     parse_attribute("flipEnclosedPieces", v->flipEnclosedPieces);
     // game end
+    // The orthodox rule is specific to the built-in games, including Chess960.
+    v->orthodoxInsufficientMaterial = false;
+    if (const auto it = config.find("insufficientMaterialCombos");
+        it != config.end() && !parse_insufficient_material_combos(v, it->second))
+    {
+        std::cerr << "insufficientMaterialCombos - Expected braced, comma-separated coloured piece symbols: "
+                  << it->second << std::endl;
+        delete v;
+        return nullptr;
+    }
     if (config.find("gamePlyLimitRule") != config.end()
         && !parse_attribute("gamePlyLimitRule", v->gamePlyLimitRule))
         v->gamePlyLimitRule = -1;

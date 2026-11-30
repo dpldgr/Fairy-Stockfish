@@ -24,6 +24,7 @@
 #include <set>
 #include <map>
 #include <optional>
+#include <utility>
 #include <vector>
 #include <algorithm>
 #include <string>
@@ -139,6 +140,12 @@ enum ExtinctionConditionType {
 enum ExtinctionCountComparison {
   EXTINCTION_COUNT_EQUAL,
   EXTINCTION_COUNT_AT_MOST
+};
+
+struct InsufficientMaterialCombo {
+  Key key = 0;
+  int totalPieces = 0;
+  std::vector<std::pair<Piece, int>> counts;
 };
 
 struct ExtinctionCondition {
@@ -349,6 +356,8 @@ struct Variant {
   bool freeDrops = false;
 
   // game end
+  bool orthodoxInsufficientMaterial = false;
+  std::vector<InsufficientMaterialCombo> insufficientMaterialCombos;
   int gamePlyLimitRule = 0;
   Value gamePlyLimitValue = VALUE_DRAW;
   PieceSet nMoveRuleTypes[COLOR_NB] = {piece_set(PAWN), piece_set(PAWN)};
@@ -359,6 +368,9 @@ struct Variant {
 
   int mandatory_n_move_rule() const { return nMoveRuleMandatory.value_or(nMoveRule ? 75 : 0); }
   int mandatory_n_fold_rule() const { return nFoldRuleMandatory.value_or(nFoldRule ? 5 : 0); }
+  bool uses_material_combo_draws() const {
+    return !insufficientMaterialCombos.empty() && !capturesToHand && !freeDrops && !twoBoards;
+  }
   Value nFoldValue = VALUE_DRAW;
   bool nFoldValueAbsolute = false;
   bool perpetualCheckIllegal = false;

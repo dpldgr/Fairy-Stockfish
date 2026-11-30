@@ -57,12 +57,13 @@ namespace {
     // Standard chess
     // https://en.wikipedia.org/wiki/Chess
     template<int VariantFiles = 8, int VariantRanks = 8>
-    Variant* chess_variant() {
+    Variant* chess_variant(bool orthodoxInsufficientMaterial = false) {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->nnueAlias = "nn-";
+            v->orthodoxInsufficientMaterial = orthodoxInsufficientMaterial;
         }
         return v;
     }
@@ -73,7 +74,7 @@ namespace {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
         {
-            v = chess_variant<VariantFiles, VariantRanks>()->init();
+            v = chess_variant<VariantFiles, VariantRanks>(true)->init();
             v->chess960 = true;
             v->nnueAlias = "nn-";
         }
@@ -2504,8 +2505,8 @@ bool variant_lion_path_is_ok(Square from, int path, File maxFile, Rank maxRank) 
 
 void VariantMap::init() {
     // Add to UCI_Variant option
-    add("chess", chess_variant());
-    add("normal", chess_variant());
+    add("chess", chess_variant(true));
+    add("normal", chess_variant(true));
     add("fischerandom", chess960_variant());
     add("nocastle", nocastle_variant());
     add("armageddon", armageddon_variant());
@@ -3441,6 +3442,8 @@ void VariantMap::parse_istream(std::istream& file) {
                 std::cerr << "Parsing variant: " << variant << std::endl;
             Variant* v = !variant_template.empty() ? VariantParser<DoCheck>(attribs).parse((new Variant(*variants.find(variant_template)->second))->init())
                                                    : VariantParser<DoCheck>(attribs).parse();
+            if (!v)
+                continue;
             if (v->maxFile <= FILE_MAX && v->maxRank <= RANK_MAX)
             {
                 add(variant, v, true);

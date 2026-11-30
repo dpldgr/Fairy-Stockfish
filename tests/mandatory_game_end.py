@@ -70,6 +70,45 @@ gamePlyLimitValue = none
 
 [invalid-ply-cap-format:chess]
 gamePlyLimitRule = invalid
+
+[material-stock:chess]
+insufficientMaterialCombos = {K,k} {N, k, K}
+
+[material-finite-hand:material-stock]
+pieceDrops = true
+
+[material-two-knights:material-finite-hand]
+insufficientMaterialCombos = {K,k,N,N}
+
+[material-recycling:material-finite-hand]
+capturesToHand = true
+
+[material-free-drops:ataxx]
+insufficientMaterialCombos = {P,P,p,p}
+
+[material-disabled:material-finite-hand]
+insufficientMaterialCombos = -
+
+[material-queen:chess]
+insufficientMaterialCombos = {K,k,Q}
+stalemateValue = loss
+
+[material-over-cap:material-stock]
+gamePlyLimitRule = 1
+gamePlyLimitValue = loss
+
+[material-search-over-cap:material-queen]
+gamePlyLimitRule = 1
+gamePlyLimitValue = loss
+
+[material-with-flag:kingofthehill]
+insufficientMaterialCombos = {K,k}
+
+[invalid-material-symbol:chess]
+insufficientMaterialCombos = {K,k,Z}
+
+[invalid-material-syntax:chess]
+insufficientMaterialCombos = {K,k,}
 """
 
 
@@ -194,6 +233,65 @@ class MandatoryGameEnd(unittest.TestCase):
             self.assertIn(f"var {variant} ", options)
         for variant in ("invalid-ply-cap", "invalid-ply-cap-value", "invalid-ply-cap-format"):
             self.assertNotIn(f"var {variant} ", options)
+
+    def test_orthodox_insufficient_material(self):
+        for variant in ("chess", "fischerandom"):
+            with self.subTest(variant=variant):
+                self.assert_end("fen 7k/8/8/8/3K4/8/8/8 w - - 0 1", variant=variant)
+                self.assert_end("fen 7k/8/8/8/3K4/8/8/1N6 w - - 0 1", variant=variant)
+                self.assert_end("fen 7k/8/8/8/3K4/8/8/2B5 w - - 0 1", variant=variant)
+                self.assert_end("fen 7k/8/8/8/3K4/8/8/b1B5 w - - 0 1", variant=variant)
+                self.assert_can_play("fen 7k/8/8/8/3K4/8/8/1bB5 w - - 0 1", variant)
+                self.assert_can_play("fen 7k/8/8/8/3K4/8/8/1N1N4 w - - 0 1", variant)
+
+    def test_opt_in_material_and_exact_coloured_counts(self):
+        white_knight = "fen 7k/8/8/8/3K4/8/8/1N6 b - - 0 1"
+        self.assert_can_play(white_knight, "ply-cap-off")
+        self.assert_end(white_knight, variant="material-stock")
+        self.assert_can_play(white_knight.replace("1N6", "1n6"), "material-stock")
+        self.assert_can_play(white_knight.replace("1N6", "1N1N4"), "material-stock")
+        self.assert_can_play("fen 7k/8/8/8/3K4/8/8/8 w - - 0 1", "kingofthehill")
+
+    def test_material_with_finite_starting_hands(self):
+        pocket_knight = "fen 7k/8/8/8/3K4/8/8/8[N] w - - 0 1"
+        self.assert_end(pocket_knight, variant="material-finite-hand")
+        self.assert_end(pocket_knight + " moves N@b1", variant="material-finite-hand")
+        self.assert_can_play(pocket_knight, "material-disabled")
+        self.assert_can_play(pocket_knight.replace("8[N]", "1N6[n]"), "material-finite-hand")
+        self.assert_end(pocket_knight.replace("8[N]", "1N6[N]"), variant="material-two-knights")
+
+    def test_material_with_replenishable_hands(self):
+        empty_hands = "fen 7k/8/8/8/3K4/8/8/8[] w - - 0 1"
+        self.assert_can_play(empty_hands, "material-recycling")
+        self.assert_can_play("startpos", "material-free-drops")
+
+    def test_material_draw_during_search(self):
+        position = "fen 7k/8/8/3r4/3Q4/8/8/K7 w - - 0 1"
+        for variant in ("material-queen", "material-search-over-cap"):
+            with self.subTest(variant=variant):
+                lines = self.search(position, variant, "d4d5")
+                self.assertTrue(any(" score cp 0 " in line for line in lines), lines)
+                self.assertEqual(lines[-1], "bestmove d4d5")
+        self.assert_end("fen 7k/8/8/8/3K4/8/8/8 b - - 0 1", variant="material-over-cap")
+
+    def test_ordinary_endings_take_precedence_over_material(self):
+        mate = "fen 7k/5Qp1/5K2/8/8/8/8/8 w - - 0 1"
+        lines = self.search(mate, "material-queen", "f7g7")
+        self.assertTrue(any(" score mate 1 " in line for line in lines), lines)
+        self.assert_end(mate + " moves f7g7", "mate 0", "material-queen")
+        self.assert_end("fen 7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", "mate 0", "material-queen")
+        self.assert_end("fen 7k/8/8/8/3K4/8/8/8 b - - 0 1", "mate 0", "material-with-flag")
+
+    def test_material_draw_does_not_filter_perft_moves(self):
+        self.assert_end("fen 7k/8/8/8/3K4/8/8/8 w - - 0 1")
+        self.send("go perft 1")
+        self.assertEqual(self.read_until("Nodes searched:")[-1], "Nodes searched: 8")
+
+    def test_invalid_material_combinations_are_rejected(self):
+        options = " ".join(self.options)
+        self.assertIn("var material-stock ", options)
+        self.assertNotIn("var invalid-material-symbol ", options)
+        self.assertNotIn("var invalid-material-syntax ", options)
 
 
 if __name__ == "__main__":

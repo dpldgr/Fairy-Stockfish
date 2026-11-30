@@ -391,6 +391,7 @@ public:
   Key repetition_key() const { return st->key; }
   Key key_after(Move m) const;
   Key material_key(EndgameEval e = EG_EVAL_CHESS) const;
+  static Key material_count_key(Piece pc, int occurrence);
   Key pawn_key() const;
 
   // Other properties of the position
@@ -432,6 +433,7 @@ public:
   void remove_piece(Square s);
 
 private:
+  bool is_insufficient_material_draw() const;
   bool game_ply_limit_reached() const;
   bool is_rule_game_end(Value& result, int ply, int countStarted,
                         bool mandatory, int repetitionCount) const;
@@ -1365,11 +1367,13 @@ inline bool Position::is_draw(int ply) const {
 inline bool Position::is_game_end(Value& result, int ply) const {
   if (is_immediate_game_end(result, ply))
       return true;
-  if (game_ply_limit_reached())
+  const bool materialDraw = is_insufficient_material_draw();
+  if (materialDraw || game_ply_limit_reached())
   {
-      result = MoveList<LEGAL>(*this).size() ? convert_mate_value(var->gamePlyLimitValue, ply)
-               : checkers()                ? checkmate_value(ply)
-                                           : stalemate_value(ply);
+      if (!MoveList<LEGAL>(*this).size())
+          result = checkers() ? checkmate_value(ply) : stalemate_value(ply);
+      else
+          result = materialDraw ? VALUE_DRAW : convert_mate_value(var->gamePlyLimitValue, ply);
       return true;
   }
   return is_optional_game_end(result, ply);

@@ -284,7 +284,7 @@ public:
   }
 
   bool is_game_over(bool claim_draw) const {
-    if (is_insufficient_material() || MoveList<LEGAL>(pos).size() == 0)
+    if (MoveList<LEGAL>(pos).size() == 0)
       return true;
     Value result;
     return pos.is_mandatory_game_end(result) || (claim_draw && pos.is_optional_game_end());
@@ -297,12 +297,6 @@ public:
   std::string result(bool claim_draw) const {
     Value result;
     bool gameEnd = pos.is_immediate_game_end(result);
-    if (!gameEnd) {
-      if (is_insufficient_material()) {
-        gameEnd = true;
-        result = VALUE_DRAW;
-      }
-    }
     if (!gameEnd && MoveList<LEGAL>(pos).size() == 0) {
       gameEnd = true;
       result = pos.checkers() ? pos.checkmate_value() : pos.stalemate_value();
