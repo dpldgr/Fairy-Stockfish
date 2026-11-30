@@ -100,6 +100,8 @@ struct LimitsType {
   TimePoint time[COLOR_NB], inc[COLOR_NB], npmsec, movetime, startTime;
   int movestogo, depth, mate, perft, infinite;
   int64_t nodes;
+  int rootRepetitionCount = 0;
+  Value mandatoryResult = VALUE_NONE;
 };
 
 extern LimitsType Limits;

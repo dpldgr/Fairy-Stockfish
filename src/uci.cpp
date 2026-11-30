@@ -23,6 +23,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 
 #include "evaluate.h"
 #include "mate_table.h"
@@ -45,12 +46,18 @@ extern vector<string> setup_bench(const Position&, istream&);
 
 namespace {
 
+  struct RootRepetition {
+      Key key = 0;
+      int count = 0;
+  };
+
   // position() is called when engine receives the "position" UCI command.
   // The function sets up the position described in the given FEN string ("fen")
   // or the starting position ("startpos") and then makes the moves given in the
   // following move list ("moves").
 
-  void position(Position& pos, istringstream& is, StateListPtr& states) {
+  void position(Position& pos, istringstream& is, StateListPtr& states,
+                RootRepetition* rootRepetition = nullptr) {
 
     Move m;
     string token, fen;
@@ -73,12 +80,25 @@ namespace {
     states = StateListPtr(new std::deque<StateInfo>(1)); // Drop old and create a new one
     pos.set(variants.find(Options["UCI_Variant"])->second, fen, Options["UCI_Chess960"], &states->back(), Threads.main(), sfen);
 
+    const bool countRepetitions = rootRepetition && pos.variant()->mandatory_n_fold_rule();
+    std::unordered_map<Key, uint8_t> repetitions;
+    if (countRepetitions)
+        repetitions.emplace(pos.repetition_key(), 1);
+
     // Parse move list (if any)
     while (is >> token && (m = UCI::to_move(pos, token)) != MOVE_NONE)
     {
         states->emplace_back();
         pos.do_move(m, states->back());
+        if (countRepetitions)
+        {
+            auto& count = repetitions[pos.repetition_key()];
+            if (count < UINT8_MAX)
+                ++count;
+        }
     }
+    if (rootRepetition)
+        *rootRepetition = {pos.repetition_key(), countRepetitions ? repetitions.at(pos.repetition_key()) : 0};
   }
 
   string json_piece_code(Piece pc) {
@@ -211,7 +231,8 @@ namespace {
   // the thinking time and other parameters from the input string, then starts
   // the search.
 
-  void go(Position& pos, istringstream& is, StateListPtr& states, const std::vector<Move>& banmoves = {}) {
+  void go(Position& pos, istringstream& is, StateListPtr& states, const std::vector<Move>& banmoves = {},
+          RootRepetition rootRepetition = {}) {
 
     TDS::wait();
     Search::LimitsType limits;
@@ -235,6 +256,8 @@ namespace {
     is.seekg(0);
 
     limits.banmoves = banmoves;
+    if (rootRepetition.key == pos.repetition_key())
+        limits.rootRepetitionCount = rootRepetition.count;
     bool isUsi = CurrentProtocol == USI;
     int secResolution = Options["usemillisec"] ? 1 : 1000;
 
@@ -398,6 +421,7 @@ void UCI::loop(int argc, char* argv[]) {
   MateTable mateTable;
   string token, cmd;
   StateListPtr states(new std::deque<StateInfo>(1));
+  RootRepetition rootRepetition;
 
   assert(variants.find(Options["UCI_Variant"])->second != nullptr);
   pos.set(variants.find(Options["UCI_Variant"])->second, variants.find(Options["UCI_Variant"])->second->startFen, false, &states->back(), Threads.main());
@@ -470,7 +494,7 @@ void UCI::loop(int argc, char* argv[]) {
                                                            : "chess");
           Options["UCI_Variant"].set_default(defaultVariant);
           std::istringstream ss("startpos");
-          position(pos, ss, states);
+          position(pos, ss, states, &rootRepetition);
           if (is_uci_dialect(CurrentProtocol) && token != "ucicyclone")
               sync_cout << "id name " << engine_info(true)
                           << "\n" << Options
@@ -487,8 +511,8 @@ void UCI::loop(int argc, char* argv[]) {
       else if (token == "banmoves")
           while (is >> token)
               banmoves.push_back(UCI::to_move(pos, token));
-      else if (token == "go")         go(pos, is, states, banmoves);
-      else if (token == "position")   position(pos, is, states), banmoves.clear();
+      else if (token == "go")         go(pos, is, states, banmoves, rootRepetition);
+      else if (token == "position")   position(pos, is, states, &rootRepetition), banmoves.clear();
       else if (token == "mate-table")
       {
           mateTable.command(is, pos);
@@ -546,8 +570,8 @@ void UCI::loop(int argc, char* argv[]) {
 
       // Additional custom non-UCI commands, mainly for debugging.
       // Do not use these commands during a search!
-      else if (token == "flip")     pos.flip();
-      else if (token == "bench")    bench(pos, is, states);
+      else if (token == "flip")     rootRepetition = {}, pos.flip();
+      else if (token == "bench")    rootRepetition = {}, bench(pos, is, states);
       else if (token == "d")        print_position_debug(pos, is);
       else if (token == "eval")     trace_eval(pos);
       else if (token == "compiler") sync_cout << compiler_info() << sync_endl;
@@ -572,7 +596,7 @@ void UCI::loop(int argc, char* argv[]) {
           }
 #endif
           is.seekg(0);
-          position(pos, is, states);
+          position(pos, is, states, &rootRepetition);
       }
       else if (!token.empty() && token[0] != '#')
           sync_cout << "Unknown command: " << cmd << sync_endl;

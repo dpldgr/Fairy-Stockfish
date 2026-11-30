@@ -200,11 +200,18 @@ void MainThread::search() {
 
   if (rootMoves.empty() || (CurrentProtocol == XBOARD && rootPos.is_optional_game_end()))
   {
+      Value result = Limits.mandatoryResult;
+      if (result == VALUE_NONE)
+      {
+          if (rootMoves.empty())
+          {
+              if (!rootPos.is_immediate_game_end(result))
+                  result = rootPos.checkers() ? rootPos.checkmate_value() : rootPos.stalemate_value();
+          }
+          else
+              rootPos.is_optional_game_end(result);
+      }
       rootMoves.emplace_back(MOVE_NONE);
-      Value variantResult;
-      Value result =  rootPos.is_game_end(variantResult) ? variantResult
-                    : rootPos.checkers()                 ? rootPos.checkmate_value()
-                                                         : rootPos.stalemate_value();
       if (CurrentProtocol == XBOARD)
       {
           // rotate MOVE_NONE to front (for optional game end)

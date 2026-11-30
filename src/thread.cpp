@@ -191,13 +191,18 @@ void ThreadPool::start_thinking(Position& pos, StateListPtr& states,
   Search::Limits = limits;
   Search::RootMoves rootMoves;
 
-  for (const auto& m : MoveList<LEGAL>(pos))
-      if (   (limits.searchmoves.empty() || std::count(limits.searchmoves.begin(), limits.searchmoves.end(), m))
-          && (limits.banmoves.empty() || !std::count(limits.banmoves.begin(), limits.banmoves.end(), m)))
-          rootMoves.emplace_back(m);
+  const MoveList<LEGAL> legalMoves(pos);
+  const bool mandatoryEnding = !limits.perft && legalMoves.size()
+                            && pos.is_mandatory_game_end(Search::Limits.mandatoryResult, limits.rootRepetitionCount);
+
+  if (!mandatoryEnding)
+      for (const auto& m : legalMoves)
+          if (   (limits.searchmoves.empty() || std::count(limits.searchmoves.begin(), limits.searchmoves.end(), m))
+              && (limits.banmoves.empty() || !std::count(limits.banmoves.begin(), limits.banmoves.end(), m)))
+              rootMoves.emplace_back(m);
 
   // Add virtual drops
-  if (pos.two_boards() && Partner.opptime && limits.time[pos.side_to_move()] > Partner.opptime + 1000)
+  if (!mandatoryEnding && pos.two_boards() && Partner.opptime && limits.time[pos.side_to_move()] > Partner.opptime + 1000)
   {
       if (pos.checkers())
       {

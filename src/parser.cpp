@@ -1847,6 +1847,10 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
     parse_attribute("nMoveRuleTypesBlack", v->nMoveRuleTypes[BLACK], v->pieceToChar);
     parse_attribute("nMoveRule", v->nMoveRule);
     parse_attribute("nFoldRule", v->nFoldRule);
+    if (int threshold; parse_attribute("nMoveRuleMandatory", threshold))
+        v->nMoveRuleMandatory = threshold;
+    if (int threshold; parse_attribute("nFoldRuleMandatory", threshold))
+        v->nFoldRuleMandatory = threshold;
     parse_attribute("nFoldValue", v->nFoldValue);
     parse_attribute("nFoldValueAbsolute", v->nFoldValueAbsolute);
     parse_attribute("perpetualCheckIllegal", v->perpetualCheckIllegal);

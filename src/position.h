@@ -388,6 +388,7 @@ public:
 
   // Accessing hash keys
   Key key() const;
+  Key repetition_key() const { return st->key; }
   Key key_after(Move m) const;
   Key material_key(EndgameEval e = EG_EVAL_CHESS) const;
   Key pawn_key() const;
@@ -401,6 +402,8 @@ public:
   bool is_immediate_game_end(Value& result, int ply = 0) const;
   bool is_optional_game_end() const;
   bool is_optional_game_end(Value& result, int ply = 0, int countStarted = 0) const;
+  // Call after existing immediate endings and legal-move exhaustion have been resolved.
+  bool is_mandatory_game_end(Value& result, int repetitionCount = 0) const;
   bool is_game_end(Value& result, int ply = 0) const;
   Value material_counting_result() const;
   bool is_draw(int ply) const;
@@ -429,6 +432,8 @@ public:
   void remove_piece(Square s);
 
 private:
+  bool is_rule_game_end(Value& result, int ply, int countStarted,
+                        bool mandatory, int repetitionCount) const;
   // Initialization helpers (used while setting up a position)
   void set_castling_right(Color c, Square rfrom);
   void set_state(StateInfo* si) const;

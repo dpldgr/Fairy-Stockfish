@@ -312,7 +312,7 @@ extern "C" PyObject* pyffish_pieceToPartner(PyObject* self, PyObject *args) {
 }
 
 // INPUT variant, fen, move list
-// should only be called when the move list is empty
+// should only be called for an ended game
 extern "C" PyObject* pyffish_gameResult(PyObject* self, PyObject *args) {
     PyObject *moveList;
     Position pos;
@@ -326,10 +326,17 @@ extern "C" PyObject* pyffish_gameResult(PyObject* self, PyObject *args) {
 
     StateListPtr states(new std::deque<StateInfo>(1));
     buildPosition(pos, states, variant, fen, moveList, chess960);
-    assert(!MoveList<LEGAL>(pos).size());
     gameEnd = pos.is_immediate_game_end(result);
     if (!gameEnd)
-        result = pos.checkers() ? pos.checkmate_value() : pos.stalemate_value();
+    {
+        if (!MoveList<LEGAL>(pos).size())
+            result = pos.checkers() ? pos.checkmate_value() : pos.stalemate_value();
+        else if (!pos.is_mandatory_game_end(result))
+        {
+            PyErr_SetString(PyExc_ValueError, "The game has not ended.");
+            return NULL;
+        }
+    }
 
     return Py_BuildValue("i", result);
 }
@@ -349,7 +356,9 @@ extern "C" PyObject* pyffish_isImmediateGameEnd(PyObject* self, PyObject *args) 
     StateListPtr states(new std::deque<StateInfo>(1));
     buildPosition(pos, states, variant, fen, moveList, chess960);
     gameEnd = pos.is_immediate_game_end(result);
-    return Py_BuildValue("(Oi)", gameEnd ? Py_True : Py_False, result);
+    if (!gameEnd && pos.is_mandatory_game_end(result) && MoveList<LEGAL>(pos).size())
+        gameEnd = true;
+    return Py_BuildValue("(Oi)", gameEnd ? Py_True : Py_False, gameEnd ? result : VALUE_ZERO);
 }
 
 // INPUT variant, fen, move list

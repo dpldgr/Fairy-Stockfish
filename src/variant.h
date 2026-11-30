@@ -23,6 +23,7 @@
 #include <cctype>
 #include <set>
 #include <map>
+#include <optional>
 #include <vector>
 #include <algorithm>
 #include <string>
@@ -351,6 +352,11 @@ struct Variant {
   PieceSet nMoveRuleTypes[COLOR_NB] = {piece_set(PAWN), piece_set(PAWN)};
   int nMoveRule = 50;
   int nFoldRule = 3;
+  std::optional<int> nMoveRuleMandatory;
+  std::optional<int> nFoldRuleMandatory;
+
+  int mandatory_n_move_rule() const { return nMoveRuleMandatory.value_or(nMoveRule ? 75 : 0); }
+  int mandatory_n_fold_rule() const { return nFoldRuleMandatory.value_or(nFoldRule ? 5 : 0); }
   Value nFoldValue = VALUE_DRAW;
   bool nFoldValueAbsolute = false;
   bool perpetualCheckIllegal = false;

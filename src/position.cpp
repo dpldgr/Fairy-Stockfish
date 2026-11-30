@@ -4849,9 +4849,22 @@ bool Position::see_ge(Move m, Value threshold) const {
 /// 50-move rule, by repetition, or a variant rule that allows a player to claim a game result.
 
 bool Position::is_optional_game_end(Value& result, int ply, int countStarted) const {
+  return is_rule_game_end(result, ply, countStarted, false, 0);
+}
+
+bool Position::is_mandatory_game_end(Value& result, int repetitionCount) const {
+  return is_rule_game_end(result, 0, 0, true, repetitionCount);
+}
+
+bool Position::is_rule_game_end(Value& result, int ply, int countStarted,
+                                bool mandatory, int repetitionCount) const {
+
+  const int moveLimit = mandatory ? var->mandatory_n_move_rule() : n_move_rule();
+  const int foldLimit = mandatory ? var->mandatory_n_fold_rule() : n_fold_rule();
 
   // n-move rule
-  if (n_move_rule() && st->rule50 > (2 * n_move_rule() - 1) && (!checkers() || MoveList<LEGAL>(*this).size()))
+  if (moveLimit && st->rule50 / 2 >= moveLimit
+      && (mandatory || !checkers() || MoveList<LEGAL>(*this).size()))
   {
       int offset = 0;
       if (var->chasingRule == AXF_CHASING && st->pliesFromNull >= 20)
@@ -4868,7 +4881,7 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
           }
           offset = 2 * std::max(std::max(checkThem, checkUs) - 10, 0) + 20 * (CurrentProtocol == UCCI || CurrentProtocol == UCI_CYCLONE);
       }
-      if (st->rule50 - offset > (2 * n_move_rule() - 1))
+      if ((st->rule50 - offset) / 2 >= moveLimit)
       {
           result = var->materialCounting ? convert_mate_value(material_counting_result(), ply) : VALUE_DRAW;
           return true;
@@ -4876,11 +4889,23 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
   }
 
   // n-fold repetition
-  if (n_fold_rule())
+  if (foldLimit && (!repetitionCount || repetitionCount >= foldLimit))
   {
-      int end = captures_to_hand() ? st->pliesFromNull : std::min(st->rule50, st->pliesFromNull);
+      const Value foldValue = var->nFoldValueAbsolute && sideToMove == BLACK ? -var->nFoldValue
+                                                                           : var->nFoldValue;
+      // With an exact replay count, only sequence-sensitive variants need the history walk.
+      if (mandatory && (foldLimit == 1
+          || (repetitionCount && !var->perpetualCheckIllegal && var->chasingRule == NO_CHASING)))
+      {
+          result = foldValue == VALUE_DRAW && var->materialCounting ? material_counting_result() : foldValue;
+          return true;
+      }
 
-      if (end >= 4)
+      int end = mandatory || captures_to_hand() ? st->pliesFromNull
+                                                : std::min(st->rule50, st->pliesFromNull);
+
+      const int firstDistance = mandatory ? 2 : 4; // Passes can repeat a position in two plies.
+      if (end >= firstDistance)
       {
           StateInfo* stp = st->previous->previous;
           int cnt = 0;
@@ -4888,13 +4913,13 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
           bool perpetualUs = var->perpetualCheckIllegal && st->previous->checkersBB && stp->previous->checkersBB;
           Bitboard chaseThem = undo_move_board(st->chased, st->previous->move) & stp->chased;
           Bitboard chaseUs = undo_move_board(st->previous->chased, stp->move) & stp->previous->chased;
-          int moveRepetition = var->moveRepetitionIllegal
+          int moveRepetition = !mandatory && var->moveRepetitionIllegal
                                && type_of(st->move) == NORMAL
                                && !st->previous->checkersBB && !stp->previous->checkersBB
                                && (board_bb(~side_to_move(), type_of(piece_on(to_sq(st->move)))) & board_bb(side_to_move(), KING))
                                ? (stp->move == reverse_move(st->move) ? 2 : is_pass(stp->move) ? 1 : 0) : 0;
 
-          for (int i = 4; i <= end; i += 2)
+          for (int i = firstDistance; i <= end; i += 2)
           {
               // Janggi repetition rule
               if (moveRepetition > 0)
@@ -4920,21 +4945,23 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
                           moveRepetition = 0;
                   }
               }
-              // Chased pieces are empty when there is no previous move
-              if (i != st->pliesFromNull)
-                  chaseThem = undo_move_board(chaseThem, stp->previous->move) & stp->previous->previous->chased;
-              stp = stp->previous->previous;
-              perpetualThem &= bool(stp->checkersBB);
+              if (i > 2)
+              {
+                  // Chased pieces are empty when there is no previous move.
+                  if (i != st->pliesFromNull)
+                      chaseThem = undo_move_board(chaseThem, stp->previous->move) & stp->previous->previous->chased;
+                  stp = stp->previous->previous;
+                  perpetualThem &= bool(stp->checkersBB);
+              }
 
               // Return a draw score if a position repeats once earlier but strictly
               // after the root, or repeats twice before or at the root.
               if (   stp->key == st->key
-                  && ++cnt + 1 >= (ply > i && !moveRepetition && !chaseUs && !chaseThem && !perpetualUs && !perpetualThem ? 2 : n_fold_rule()))
+                  && ++cnt + 1 >= (ply > i && !moveRepetition && !chaseUs && !chaseThem && !perpetualUs && !perpetualThem ? 2 : foldLimit))
               {
                   result = convert_mate_value(  (perpetualThem || perpetualUs) ? (!perpetualUs ? VALUE_MATE : !perpetualThem ? -VALUE_MATE : VALUE_DRAW)
                                               : (chaseThem || chaseUs) ? (!chaseUs ? VALUE_MATE : !chaseThem ? -VALUE_MATE : VALUE_DRAW)
-                                              : var->nFoldValueAbsolute && sideToMove == BLACK ? -var->nFoldValue
-                                              : var->nFoldValue, ply);
+                                              : foldValue, ply);
                   if (result == VALUE_DRAW && var->materialCounting)
                       result = convert_mate_value(material_counting_result(), ply);
                   return true;
@@ -4948,6 +4975,9 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
           }
       }
   }
+
+  if (mandatory)
+      return false;
 
   // counting rules
   if (   counting_rule()

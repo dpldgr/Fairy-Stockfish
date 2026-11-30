@@ -2420,6 +2420,7 @@ namespace {
             v->moveRepetitionIllegal = true;
             v->nFoldRule = 4; // avoid nFold being triggered before move repetition
             v->nMoveRule = 100; // avoid adjudication before reaching 200 half-moves
+            v->nMoveRuleMandatory = 100;
             v->nnueAlias = "janggi";
         }
         return v;
@@ -3482,6 +3483,19 @@ template void VariantMap::parse<false>(std::string path);
 void VariantMap::add(std::string s, Variant* v, bool configured) {
   if (!v)
       return;
+
+  if (v->nMoveRule < 0 || v->mandatory_n_move_rule() < v->nMoveRule)
+  {
+      std::cerr << "Variant '" << s << "': nMoveRuleMandatory must be >= nMoveRule >= 0." << std::endl;
+      delete v;
+      return;
+  }
+  if (v->nFoldRule < 0 || v->mandatory_n_fold_rule() < v->nFoldRule || v->mandatory_n_fold_rule() > 255)
+  {
+      std::cerr << "Variant '" << s << "': nFoldRuleMandatory must be >= nFoldRule >= 0 and at most 255." << std::endl;
+      delete v;
+      return;
+  }
 
   if (!ENABLE_GATING && v->seirawanGating)
   {
