@@ -830,6 +830,7 @@ else
 	@echo "Version for large boards: "
 	@echo ""
 	@echo "make build ARCH=x86-64 COMP=gcc largeboards=yes"
+	@echo "make dll_decompressor ARCH=x86-64-bmi2 board_files=9 board_ranks=14 piece_slots=64"
 	@echo "make build ARCH=x86-64 board_files=16 board_ranks=8"
 	@echo "make build ARCH=x86-64 board_files=25 board_ranks=25 piece_slots=512 gating=no"
 	@echo "make build ARCH=x86-64 board_files=36 board_ranks=36 piece_slots=512 gating=no"
@@ -843,7 +844,7 @@ else
 endif
 
 
-.PHONY: help build profile-build strip install clean net objclean profileclean \
+.PHONY: help build dll_decompressor profile-build strip install clean net objclean profileclean \
         config-sanity icc-profile-use icc-profile-make gcc-profile-use gcc-profile-make \
         clang-profile-use clang-profile-make
 
@@ -875,6 +876,8 @@ install:
 
 # clean all
 clean: objclean profileclean
+	@rm -rf .dll-decompressor
+	@rm -f libbinz_replay.so libbinz_replay.dylib libbinz_replay.dll
 	@rm -f .depend .build-config .build-config.tmp *~ core
 
 # evaluation network (nnue)
@@ -1017,6 +1020,42 @@ FORCE:
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 
 $(OBJS): .build-config
+
+# The library has its own objects so PIC, visibility and board flags cannot mix
+# with an executable build. It uses the same engine sources and compiler options.
+DLL_BUILD_DIR = .dll-decompressor
+DLL_SRCS = $(filter-out main.cpp,$(SRCS)) fsf_replay.cpp
+DLL_OBJS = $(addprefix $(DLL_BUILD_DIR)/,$(DLL_SRCS:.cpp=.o))
+DLL_CXXFLAGS = $(CXXFLAGS) -DNNUE_EMBEDDING_OFF -fvisibility=hidden -fvisibility-inlines-hidden
+DLL_LINK = -shared
+DLL_NAME = libbinz_replay.so
+ifeq ($(comp),mingw)
+	DLL_NAME = libbinz_replay.dll
+else
+	DLL_CXXFLAGS += -fPIC
+	ifeq ($(KERNEL),Darwin)
+		DLL_NAME = libbinz_replay.dylib
+		DLL_LINK = -dynamiclib
+	endif
+endif
+
+dll_decompressor: $(DLL_NAME)
+
+$(DLL_BUILD_DIR)/.build-config: FORCE
+	@mkdir -p $(@D)
+	@printf '%s\n' $(call shell_quote,$(CXX) $(DLL_CXXFLAGS) | $(DLL_LINK) $(LDFLAGS)) > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+
+$(DLL_BUILD_DIR)/fsf_replay.o: DLL_LOCAL_FLAGS = -fexceptions
+
+$(DLL_BUILD_DIR)/%.o: %.cpp $(DLL_BUILD_DIR)/.build-config
+	@mkdir -p $(@D)
+	$(CXX) $(CPPFLAGS) $(DLL_CXXFLAGS) $(DLL_LOCAL_FLAGS) -MMD -MP -c $< -o $@
+
+$(DLL_NAME): $(DLL_OBJS)
+	+$(CXX) $(DLL_LINK) -o $@ $(DLL_OBJS) $(LDFLAGS)
+
+-include $(DLL_OBJS:.o=.d)
 
 clang-profile-make:
 	$(MAKE) ARCH=$(ARCH) COMP=$(COMP) \
