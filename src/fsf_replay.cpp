@@ -1,5 +1,5 @@
 #include "bitboard.h"
-#include "byte_move_bench.h"
+#include "binz_replay_move.h"
 #include "endgame.h"
 #include "evaluate.h"
 #include "misc.h"
@@ -84,10 +84,10 @@ struct Replay {
     unsigned files, ranks, types, king_squares;
     std::array<std::uint16_t, PIECE_NB> ids{};
     std::vector<StateInfo> states;
-    Tools::ByteMoveBench byte_codec;
+    Tools::ReplayMoveCodec move_codec;
 
     Replay(const Variant *v, unsigned f, unsigned r, unsigned t, unsigned k)
-        : rules(v), files(f), ranks(r), types(t), king_squares(k), byte_codec(*v) {
+        : rules(v), files(f), ranks(r), types(t), king_squares(k), move_codec(*v) {
         StateInfo state;
         Position pos;
         pos.set(rules, rules->startFen, false, &state, nullptr);
@@ -158,7 +158,7 @@ struct Replay {
                     throw std::runtime_error("Replay emits more positions than expected");
                 emit(pos, rows + stride * actual++);
             }
-            const auto move = next_move(i);
+            const auto move = next_move(pos, i);
             if (!is_ok(move) || !pos.pseudo_legal(move) || !pos.legal(move))
                 throw std::runtime_error("Invalid played move " + std::to_string(std::uint32_t(move)) +
                                          " at block move " + std::to_string(i) + ": " + pos.fen());
@@ -186,57 +186,25 @@ REPLAY_EXPORT void *binz_replay_open(const char *name, const char *path, unsigne
 
 REPLAY_EXPORT void binz_replay_close(void *ctx) { delete static_cast<Replay *>(ctx); }
 
-REPLAY_EXPORT bool binz_replay_decode(void *ctx, const char *fen, const std::uint32_t *moves,
-                                      std::size_t count, const std::uint8_t *excluded,
-                                      const std::uint8_t *starts, std::uint16_t *rows,
-                                      std::size_t expected, char *error, std::size_t capacity) {
-    try {
-        const std::lock_guard lock(engine().mutex);
-        static_cast<Replay *>(ctx)->decode(fen, [moves](std::size_t i) { return Move(moves[i]); },
-                                          count, excluded, starts, rows, expected);
-        return true;
-    } catch (const std::exception &e) {
-        std::snprintf(error, capacity, "%s", e.what());
-        return false;
-    }
-}
-REPLAY_EXPORT bool binz_replay_decode_bytes(void *ctx, const char *fen, const std::uint8_t *moves,
-    std::size_t count, const std::uint8_t *excluded, const std::uint8_t *starts,
-    std::uint16_t *rows, std::size_t expected, char *error, std::size_t capacity) {
+REPLAY_EXPORT bool binz_replay_decode(void *ctx, const char *fen, unsigned descriptor,
+    const std::uint8_t *moves, std::size_t size, std::size_t count, const std::uint8_t *excluded,
+    const std::uint8_t *starts, std::uint16_t *rows, std::size_t expected,
+    char *error, std::size_t capacity) {
     try {
         const std::lock_guard lock(engine().mutex);
         auto *replay = static_cast<Replay *>(ctx);
-        replay->decode(fen, [&](std::size_t) {
-            Move m;
-            if (!replay->byte_codec.decode(moves, m))
-                throw std::runtime_error("Experimental move ID outside variant");
-            return m;
+        const binz_wire::Widths fields(descriptor);
+        if (!descriptor || descriptor > 255 || !replay->move_codec.supports(fields))
+            throw std::runtime_error("Invalid portable replay ID widths");
+        binz_wire::Reader reader(moves, size);
+        replay->decode(fen, [&](const Position& pos, std::size_t i) {
+            Move move;
+            if (!replay->move_codec.decode(reader, fields, pos, move))
+                throw std::runtime_error("Invalid portable delta at block move " + std::to_string(i));
+            return move;
         }, count, excluded, starts, rows, expected);
-        return true;
-    } catch (const std::exception &e) {
-        std::snprintf(error, capacity, "%s", e.what());
-        return false;
-    }
-}
-REPLAY_EXPORT bool binz_replay_decode_padded(void *ctx, const char *fen, const std::uint8_t *moves,
-    std::size_t count, const std::uint8_t *excluded, const std::uint8_t *starts,
-    std::uint16_t *rows, std::size_t expected, char *error, std::size_t capacity) {
-    try {
-        const std::lock_guard lock(engine().mutex);
-        auto *replay = static_cast<Replay *>(ctx);
-        replay->decode(fen, [&](std::size_t i) {
-            const auto *begin = moves + 4 * i;
-            const auto tag = *begin;
-            const auto record_size = 2 + ((tag & 15u) != 4) + bool(tag & 0x10u) + bool(tag & 0x20u);
-            if ((tag & 0xc0u) || (tag & 15u) > 7 || record_size > 4 ||
-                (record_size == 3 && begin[3] != 0) ||
-                (record_size == 2 && (begin[2] != 0 || begin[3] != 0)))
-                throw std::runtime_error("Invalid padded move");
-            Move m;
-            if (!replay->byte_codec.decode(begin, m))
-                throw std::runtime_error("Padded move ID outside variant");
-            return m;
-        }, count, excluded, starts, rows, expected);
+        if (reader.end() != moves + size)
+            throw std::runtime_error("Invalid portable replay move stream length");
         return true;
     } catch (const std::exception &e) {
         std::snprintf(error, capacity, "%s", e.what());
