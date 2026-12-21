@@ -8,6 +8,9 @@
 **/*.s
 src/.depend
 src/.build-config*
+src/.dll-decompressor/
+src/libbinz_replay.dll
+src/libbinz_replay.dylib
 
 # Built binary
 src/stockfish*

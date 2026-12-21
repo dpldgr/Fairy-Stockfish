@@ -17,6 +17,7 @@
 */
 
 #include <iostream>
+#include <iterator>
 #include <string>
 
 #include "evaluate.h"
@@ -199,7 +200,7 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
                   // Restart ponder search with random guess
                   auto moves = MoveList<LEGAL>(pos);
                   std::vector<Move> filteredMoves;
-                  copy_if(moves.begin(), moves.end(), back_inserter(filteredMoves), [&](const Move m) {
+                  copy_if(moves.begin(), moves.end(), std::back_inserter(filteredMoves), [&](const Move m) {
                     return is_ok(from_sq(m)) && UCI::square(pos, from_sq(m)) == token;
                   });
                   if (filteredMoves.size())
