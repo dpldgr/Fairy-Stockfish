@@ -399,7 +399,7 @@ endif
 ifeq ($(bitboard_size),64)
 	override board_files = 8
 	override board_ranks = 8
-	override variant_stride = no
+	variant_stride ?= no
 else
 	override variant_stride = yes
 endif
@@ -858,6 +858,7 @@ else
 	@echo "make dll_decompressor ARCH=x86-64-bmi2 board_files=9 board_ranks=14 piece_slots=64"
 	@echo "make dll_decompressor COMP=mingw ARCH=x86-64-bmi2 bitboard_size=128 piece_slots=64"
 	@echo "bitboard_size=64: 8x8 layout, 64 or 128 piece slots"
+	@echo "bitboard_size=64 variant_stride=yes: up to 16 files and ranks, 64 cells total"
 	@echo "bitboard_size=128/192/256: up to 16 files and ranks within the cell capacity"
 	@echo "Piece slots: 64 or 128 for all profiles, 192 and 256 where capacity permits"
 	@echo "make build ARCH=x86-64 board_files=16 board_ranks=8"
@@ -1052,7 +1053,8 @@ $(OBJS): .build-config
 
 # The library has its own objects so PIC, visibility and board flags cannot mix
 # with an executable build. It uses the same engine sources and compiler options.
-DLL_BUILD_DIR = .dll-decompressor$(if $(bitboard_size),/bb$(bitboard_size)-$(effective_piece_slots))
+DLL_GEOMETRY_SUFFIX = $(if $(and $(filter 64,$(bitboard_size)),$(filter yes,$(variant_stride))),-generic)
+DLL_BUILD_DIR = .dll-decompressor$(if $(bitboard_size),/bb$(bitboard_size)-$(effective_piece_slots)$(DLL_GEOMETRY_SUFFIX))
 DLL_SRCS = $(filter-out main.cpp,$(SRCS)) fsf_replay.cpp
 DLL_OBJS = $(addprefix $(DLL_BUILD_DIR)/,$(DLL_SRCS:.cpp=.o))
 DLL_CXXFLAGS = $(CXXFLAGS) -DNNUE_EMBEDDING_OFF -fvisibility=hidden -fvisibility-inlines-hidden
@@ -1068,7 +1070,7 @@ else
 	endif
 endif
 
-DLL_NAME = $(if $(bitboard_size),fsf-bb$(bitboard_size)-$(effective_piece_slots),libbinz_replay)$(DLL_SUFFIX)
+DLL_NAME = $(if $(bitboard_size),fsf-bb$(bitboard_size)-$(effective_piece_slots)$(DLL_GEOMETRY_SUFFIX),libbinz_replay)$(DLL_SUFFIX)
 
 dll_decompressor: $(DLL_NAME)
 

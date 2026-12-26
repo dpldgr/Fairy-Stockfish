@@ -691,7 +691,7 @@ std::string UCI::square(const Position& pos, Square s) {
       return out;
   };
 
-#if defined(LARGEBOARDS) || defined(BITBOARD_MULTIWORD)
+#if defined(LARGEBOARDS) || defined(FSF_GENERIC_BB64)
   if (CurrentProtocol == USI)
       return std::to_string(pos.max_file() - file_of(s) + 1) + char('a' + pos.max_rank() - rank_of(s));
   else if (pos.max_rank() == RANK_10 && CurrentProtocol != UCI_GENERAL)

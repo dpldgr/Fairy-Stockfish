@@ -224,6 +224,10 @@ struct Magic {
   // Compute the attack's index using the 'magic bitboards' approach
   unsigned index(Bitboard occupied) const {
 
+#ifdef FSF_GENERIC_BB64
+    // Runtime tables use blocker extraction. Non-BMI2 builds extract in software.
+    return unsigned(pext(occupied, mask));
+#else
     if (HasPext)
         return unsigned(pext(occupied, mask));
 
@@ -240,6 +244,7 @@ struct Magic {
     unsigned lo = unsigned(occupied) & unsigned(mask);
     unsigned hi = unsigned(occupied >> 32) & unsigned(mask >> 32);
     return (lo * unsigned(magic) ^ hi * unsigned(magic >> 32)) >> shift;
+#endif
   }
 };
 
@@ -406,6 +411,10 @@ GEOMETRY_CONSTEXPR bool opposite_colors(Square s1, Square s2) {
 /// the given file or rank.
 
 GEOMETRY_CONSTEXPR Bitboard rank_bb(Rank r) {
+#ifdef FSF_GENERIC_BB64
+  if (r < RANK_1 || r > RANK_MAX)
+      return 0;
+#endif
   return Rank1BB << (FILE_NB * r);
 }
 
@@ -414,6 +423,10 @@ GEOMETRY_CONSTEXPR Bitboard rank_bb(Square s) {
 }
 
 GEOMETRY_CONSTEXPR Bitboard file_bb(File f) {
+#ifdef FSF_GENERIC_BB64
+  if (f < FILE_A || f > FILE_MAX)
+      return 0;
+#endif
   return FileABB << f;
 }
 

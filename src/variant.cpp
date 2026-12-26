@@ -1195,7 +1195,7 @@ namespace {
             v->startFen = "rbsgk/4p/5/P4/KGSBR[-] w 0 1";
             v->pieceDrops = true;
             v->capturesToHand = true;
-            v->set_promotion_region(WHITE, "*5"_bb, PROMOTION_OPTIONAL);
+            v->set_promotion_region(WHITE, rank_bb(RANK_5), PROMOTION_OPTIONAL);
             v->set_promotion_region(BLACK, "*1"_bb, PROMOTION_OPTIONAL);
             v->doubleStep = false;
             v->castling = false;
@@ -1216,7 +1216,7 @@ namespace {
     // Minishogi
     // 5x5 variant of shogi
     // https://en.wikipedia.org/wiki/Minishogi
-    template<int VariantFiles = 8, int VariantRanks = 8>
+    template<int VariantFiles = 5, int VariantRanks = 5>
     Variant* minishogi_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
@@ -3555,9 +3555,24 @@ void VariantMap::parse_istream(std::istream& file, bool allowMissingTemplates) {
         }
 
         // Create variant
+        const auto base = variants.find(variant_template);
+        const Variant* parent = base != variants.end() ? base->second : nullptr;
+#ifdef FSF_GENERIC_BB64
+        // Chess rules can be inherited on a compact board that cannot itself
+        // host the orthodox starting position. Require the child to supply it.
+        std::unique_ptr<const Variant> compactParent;
+        if (!parent && attribs.find("startFen") != attribs.end())
+        {
+            if (variant_template == "chess" || variant_template == "normal")
+                compactParent.reset(chess_variant<0, 0>(true));
+            else if (variant_template == "fairy")
+                compactParent.reset(fairy_variant<0, 0>());
+            parent = compactParent.get();
+        }
+#endif
         if (variants.find(variant) != variants.end())
             std::cerr << "Variant '" << variant << "' already exists." << std::endl;
-        else if (!variant_template.empty() && variants.find(variant_template) == variants.end())
+        else if (!variant_template.empty() && !parent)
         {
             if (!allowMissingTemplates)
                 std::cerr << "Variant template '" << variant_template << "' does not exist." << std::endl;
@@ -3566,8 +3581,8 @@ void VariantMap::parse_istream(std::istream& file, bool allowMissingTemplates) {
         {
             if (DoCheck)
                 std::cerr << "Parsing variant: " << variant << std::endl;
-            Variant* v = !variant_template.empty() ? VariantParser<DoCheck>(attribs).parse((new Variant(*variants.find(variant_template)->second))->init())
-                                                   : VariantParser<DoCheck>(attribs).parse();
+            Variant* v = parent ? VariantParser<DoCheck>(attribs).parse((new Variant(*parent))->init())
+                                : VariantParser<DoCheck>(attribs).parse();
             if (!v)
                 continue;
             if (v->maxFile <= FILE_MAX && v->maxRank <= RANK_MAX)

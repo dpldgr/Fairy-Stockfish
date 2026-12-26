@@ -269,7 +269,7 @@ namespace {
                       };
                       auto add_direction = [&](int rank, int file) {
                           if (coordinate) p->coordinate[initial][modality].push_back({rank, file});
-                          else v[Direction(rank * FILE_NB + file)] = distance;
+                          else v[piece_direction(rank, file)] = distance;
                       };
                       if (directions.size() == 0 || has_dir("ff") || has_dir("vv") || has_dir("rf") || has_dir("rv") || has_dir("fh") || has_dir("rh") || has_dir("hr"))
                           add_direction(atom.first, atom.second);
@@ -290,7 +290,7 @@ namespace {
                       if ((skipped || counted || interval) && p->error.empty())
                       {
                           uint8_t mask = 0;
-                          const Direction compass[] = {NORTH, NORTH_EAST, EAST, SOUTH_EAST, SOUTH, SOUTH_WEST, WEST, NORTH_WEST};
+                          const auto compass = piece_compass();
                           for (const auto& entry : skipDirections)
                               for (int d = 0; d < 8; ++d)
                                   if (entry.first == compass[d]) mask |= uint8_t(1 << d);
@@ -363,7 +363,7 @@ namespace {
               {
                   // A legacy hopper's broad pseudo-ray must not widen a
                   // bounded ordinary slider in the same compound definition.
-                  const Direction compass[] = {NORTH, NORTH_EAST, EAST, SOUTH_EAST, SOUTH, SOUTH_WEST, WEST, NORTH_WEST};
+                  const auto compass = piece_compass();
                   for (const auto& entry : p->hopper[first][mode])
                       for (int d = 0; d < 8; ++d)
                           if (entry.first == compass[d])
@@ -408,7 +408,7 @@ bool range_jump_directions(const std::string& betza, uint8_t& directions) {
       || betza.find_first_not_of("RBQfbrlvs") != std::string::npos)
       return false;
   const PieceInfo* p = from_betza(betza, "rangeJump");
-  const Direction compass[] = {NORTH, NORTH_EAST, EAST, SOUTH_EAST, SOUTH, SOUTH_WEST, WEST, NORTH_WEST};
+  const auto compass = piece_compass();
   directions = 0;
   for (const auto& entry : p->slider[0][MODALITY_CAPTURE])
       for (int d = 0; d < 8; ++d)

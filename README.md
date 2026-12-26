@@ -97,7 +97,8 @@ Use `bitboard_size` with `piece_slots` to choose one of the following DLL profil
 
 | Bitboard capacity | Playable board | Piece slots |
 | --- | --- | --- |
-| 64 | Up to 8 files and 8 ranks | 64, 128 |
+| 64 (fixed) | Up to 8 files and 8 ranks | 64, 128 |
+| 64 (runtime) | Up to 16 files and 16 ranks, 64 cells total | 64, 128 |
 | 128 | Up to 16 files and 16 ranks, 128 cells total | 64, 128 |
 | 192 | Up to 16 files and 16 ranks, 192 cells total | 64, 128, 192 |
 | 256 | Up to 16 files and 16 ranks, 256 cells total | 64, 128, 192, 256 |
@@ -108,10 +109,21 @@ Build a Windows DLL from the repository root:
 make -C src -j dll_decompressor COMP=mingw ARCH=x86-64-bmi2 bitboard_size=192 piece_slots=128
 ```
 
-The output is `src/fsf-bb192-128.dll`. The 64-cell profile uses a fixed 8×8
-layout. The other profiles select the variant's geometry when the decoder
-opens it and pad each internal dimension to at least eight. The 128-cell
-profile requires hardware PEXT. The 192- and 256-cell profiles use ray attacks.
+The output is `src/fsf-bb192-128.dll`. Runtime profiles select the variant's
+geometry when the decoder opens it. The 128-cell profile requires hardware
+PEXT. The 192- and 256-cell profiles use ray attacks.
+
+The standard 64-cell profile uses a fixed 8×8 layout. To build the runtime
+64-cell profile, add `variant_stride=yes`:
+
+```sh
+make -C src -j dll_decompressor COMP=mingw ARCH=x86-64-bmi2 bitboard_size=64 piece_slots=64 variant_stride=yes
+```
+
+This produces `src/fsf-bb64-64-generic.dll`. Pass that path explicitly with
+`--ckpt-delta-library` when using the trainer pipeline. The runtime 64-cell
+profile keeps a single 64-bit bitboard, pads internal dimensions to at least
+four, and uses blocker extraction with hardware PEXT when available.
 
 The same options work with the `build` target for the engine. Add `all=yes`
 to include Duck and Amazons.

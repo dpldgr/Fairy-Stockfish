@@ -43,6 +43,7 @@
 #include <cstdlib>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <algorithm>
 
 // Type capacity and colour encoding are separate: e.g. 192 types use an
@@ -142,8 +143,10 @@
 namespace Stockfish {
 
 #ifdef FSF_VARIANT_STRIDE
-#if BOARD_SQUARES != 128 && BOARD_SQUARES != 192 && BOARD_SQUARES != 256
-#error "Runtime geometry requires a 128-, 192-, or 256-cell build"
+#if BOARD_SQUARES == 64
+#define FSF_GENERIC_BB64
+#elif BOARD_SQUARES != 128 && BOARD_SQUARES != 192 && BOARD_SQUARES != 256
+#error "Runtime geometry requires a 64-, 128-, 192-, or 256-cell build"
 #endif
 #if defined(PRECOMPUTED_MAGICS) || (BOARD_SQUARES == 128 && !defined(USE_PEXT))
 #error "Runtime geometry requires hardware PEXT at 128 cells and runtime attack tables"
@@ -890,6 +893,14 @@ enum Rank : int {
 inline int RANK_NB = 8;
 inline Rank RANK_MAX = RANK_8;
 
+// Reserve enough internal files and ranks for engine helpers while keeping
+// all playable squares within the selected bitboard capacity.
+#ifdef FSF_GENERIC_BB64
+constexpr int MinGeometryDimension = 4;
+#else
+constexpr int MinGeometryDimension = 8;
+#endif
+
 constexpr bool board_fits(int files, int ranks) {
   return files >= 1 && ranks >= 1 && files <= BOARD_FILES && ranks <= BOARD_RANKS
       && files * ranks <= SQUARE_NB;
@@ -1446,9 +1457,35 @@ inline bool is_ok(Move m) {
       || is_multi_move(m); // Catch MOVE_NULL and MOVE_NONE
 }
 
+// Betza offsets are stored in the piece definition, separate from square
+// arithmetic on a compact board. A stride of four would alias (1,-2) with
+// (0,2), for example. An eight-file stride separates every built-in atom.
+GEOMETRY_CONSTEXPR int piece_direction_stride() {
+#ifdef FSF_GENERIC_BB64
+  return 8;
+#else
+  return FILE_NB;
+#endif
+}
+
+GEOMETRY_CONSTEXPR Direction piece_direction(int rank, int file) {
+  return Direction(rank * piece_direction_stride() + file);
+}
+
+inline std::pair<int, int> piece_direction_coordinates(Direction d) {
+  const int stride = piece_direction_stride();
+  const int rank = d >= 0 ? (d + stride / 2) / stride : -((-d + stride / 2) / stride);
+  return {rank, d - rank * stride};
+}
+
+inline std::array<Direction, 8> piece_compass() {
+  return {piece_direction(1, 0), piece_direction(1, 1), EAST, piece_direction(-1, 1),
+          piece_direction(-1, 0), piece_direction(-1, -1), WEST, piece_direction(1, -1)};
+}
+
 inline int dist(Direction d) {
-  return std::abs(d % NORTH) < NORTH / 2 ? std::max(std::abs(d / NORTH), int(std::abs(d % NORTH)))
-      : std::max(std::abs(d / NORTH) + 1, int(NORTH - std::abs(d % NORTH)));
+  const auto [rank, file] = piece_direction_coordinates(d);
+  return std::max(std::abs(rank), std::abs(file));
 }
 
 /// Based on a congruential pseudo random number generator

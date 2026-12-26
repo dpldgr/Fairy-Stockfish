@@ -153,7 +153,7 @@ int slider_fraction(std::map<Direction, int> slider) {
 // distances. Keep legacy maps/estimates unchanged when no interval is present.
 std::map<Direction, int> material_sliders(const PieceInfo* pi, MoveModality mode) {
     auto sliders = pi->slider[0][mode];
-    const Direction compass[] = {NORTH, NORTH_EAST, EAST, SOUTH_EAST, SOUTH, SOUTH_WEST, WEST, NORTH_WEST};
+    const auto compass = piece_compass();
     uint8_t directions = 0;
     for (const auto& term : pi->intervals[0][mode]) directions |= term.directions;
     for (int d = 0; d < 8; ++d)
@@ -186,11 +186,7 @@ size_t step_count(const PieceInfo* pi, MoveModality mode) {
     if (pi->coordinate[0][mode].empty()) return pi->steps[0][mode].size();
     std::set<std::pair<int, int>> steps;
     for (const auto& entry : pi->steps[0][mode])
-    {
-        int d = entry.first;
-        int rank = d >= 0 ? (d + FILE_NB / 2) / FILE_NB : -((-d + FILE_NB / 2) / FILE_NB);
-        steps.emplace(rank, d - rank * FILE_NB);
-    }
+        steps.insert(piece_direction_coordinates(entry.first));
     for (const auto& step : pi->coordinate[0][mode]) steps.emplace(step.rank, step.file);
     return steps.size();
 }
@@ -212,8 +208,8 @@ Value piece_value(Phase phase, PieceType pt)
             + (phase == MG ? 100 :  80) * (pi->hopper[0][MODALITY_CAPTURE].size() + counted_directions(pi, MODALITY_CAPTURE))
             + (phase == MG ?  85 :  60) * (pi->hopper[0][MODALITY_QUIET].size() + counted_directions(pi, MODALITY_QUIET))
             // Rook sliding directions are more valuable, especially in endgame
-            + (phase == MG ?  15 :  15) * std::count_if(captureSliders.begin(), captureSliders.end(), [](const std::pair<const Direction, int>& d) { return std::abs(d.first) == NORTH || std::abs(d.first) == 1; })
-            + (phase == MG ?  30 :  50) * std::count_if(quietSliders.begin(), quietSliders.end(), [](const std::pair<const Direction, int>& d) { return std::abs(d.first) == NORTH || std::abs(d.first) == 1; });
+            + (phase == MG ?  15 :  15) * std::count_if(captureSliders.begin(), captureSliders.end(), [](const std::pair<const Direction, int>& d) { return std::abs(d.first) == piece_direction_stride() || std::abs(d.first) == 1; })
+            + (phase == MG ?  30 :  50) * std::count_if(quietSliders.begin(), quietSliders.end(), [](const std::pair<const Direction, int>& d) { return std::abs(d.first) == piece_direction_stride() || std::abs(d.first) == 1; });
     return Value(v0 * exp(double(v0) / 10000));
 }
 
@@ -267,7 +263,7 @@ void init(const Variant* v) {
       const auto captureSliders = material_sliders(pi, MODALITY_CAPTURE);
       bool isUniversal = pi->universal[0][MODALITY_QUIET] || pi->universal[0][MODALITY_CAPTURE];
       bool isSlider = quietSliders.size() || captureSliders.size() || (pi->hopper[0][MODALITY_QUIET].size() + counted_directions(pi, MODALITY_QUIET)) || (pi->hopper[0][MODALITY_CAPTURE].size() + counted_directions(pi, MODALITY_CAPTURE));
-      bool isPawn = !isUniversal && !isSlider && step_count(pi, MODALITY_QUIET) && !std::any_of(pi->steps[0][MODALITY_QUIET].begin(), pi->steps[0][MODALITY_QUIET].end(), [](const std::pair<const Direction, int>& d) { return d.first < SOUTH / 2; })
+      bool isPawn = !isUniversal && !isSlider && step_count(pi, MODALITY_QUIET) && !std::any_of(pi->steps[0][MODALITY_QUIET].begin(), pi->steps[0][MODALITY_QUIET].end(), [](const std::pair<const Direction, int>& d) { return d.first < -piece_direction_stride() / 2; })
                  && !std::any_of(pi->coordinate[0][MODALITY_QUIET].begin(), pi->coordinate[0][MODALITY_QUIET].end(), [](const CoordinateStep& step) { return step.rank < 0; });
       bool isSlowLeaper = !isUniversal && !isSlider && !std::any_of(pi->steps[0][MODALITY_QUIET].begin(), pi->steps[0][MODALITY_QUIET].end(), [](const std::pair<const Direction, int>& d) { return dist(d.first) > 1; })
                        && !std::any_of(pi->coordinate[0][MODALITY_QUIET].begin(), pi->coordinate[0][MODALITY_QUIET].end(), [](const CoordinateStep& step) { return std::max(std::abs(step.rank), std::abs(step.file)) > 1; });

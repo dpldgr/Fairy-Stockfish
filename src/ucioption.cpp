@@ -89,9 +89,9 @@ struct VariantGeometry {
     Geometry containingBoard;
 
     Geometry padded_board() const {
-        // Directions and built-in templates require at least eight files and
-        // ranks internally. The variant's board mask controls playable squares.
-        return {std::max(8, board.first), std::max(8, board.second)};
+        // The variant's board mask excludes internal padding.
+        return {std::max(MinGeometryDimension, board.first),
+                std::max(MinGeometryDimension, board.second)};
     }
 };
 
@@ -120,9 +120,9 @@ void load_geometry(Geometry geometry) {
 
 void index_variant_geometries() {
     variant_geometries.clear();
-    // Every supported rectangle, padded to at least 8x8, fits in one of these boards.
+    // Every supported padded rectangle fits in one of these boards.
     // Build only the rules here. The attack tables are built for the selected geometry.
-    for (int files = 8; files <= BOARD_FILES; ++files)
+    for (int files = MinGeometryDimension; files <= BOARD_FILES; ++files)
     {
         const int ranks = std::min(BOARD_RANKS, BOARD_SQUARES / files);
         if (files < BOARD_FILES && ranks == std::min(BOARD_RANKS, BOARD_SQUARES / (files + 1)))
@@ -166,6 +166,9 @@ void finish_geometry_change() {
     Endgames::maps.first.clear();
     Endgames::maps.second.clear();
     Endgames::init();
+#ifdef FSF_GENERIC_BB64
+    Tablebases::init(Options["SyzygyPath"]);
+#endif
     Search::clear();
     ++geometry_revision;
 }
@@ -268,7 +271,8 @@ bool prepare_replay_geometry(const string& name, string source, unsigned files, 
         variant_sources.push_back(std::move(source));
     // The trainer supplies the board dimensions. Only search containing
     // layouts when a variant inherits a template larger than its own board.
-    load_geometry({std::max(8, int(files)), std::max(8, int(ranks))});
+    load_geometry({std::max(MinGeometryDimension, int(files)),
+                   std::max(MinGeometryDimension, int(ranks))});
     bool initialized = true;
     if (variants.find(name) == variants.end())
     {

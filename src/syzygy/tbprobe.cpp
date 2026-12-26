@@ -1275,6 +1275,10 @@ void Tablebases::init(const std::string& paths) {
     // Tablebases are not working for large-board version
     return;
 #endif
+#ifdef FSF_GENERIC_BB64
+    if (FILE_NB != 8 || RANK_NB != 8)
+        return;
+#endif
 
     if (paths.empty() || paths == "<empty>")
         return;

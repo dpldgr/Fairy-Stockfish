@@ -206,7 +206,7 @@ std::ostream& print_board(std::ostream& os, const Position& pos) {
           os << " |" << std::setw(width) << cell;
       }
 
-#ifdef LARGEBOARDS
+#if defined(LARGEBOARDS) || defined(FSF_GENERIC_BB64)
       os << " |" << (pos.max_rank() == RANK_10 && CurrentProtocol != UCI_GENERAL ? r : 1 + r);
 #else
       os << " |" << (1 + r);
@@ -401,9 +401,15 @@ void Position::init() {
 
   PRNG rng(1070372);
 
+#ifdef FSF_GENERIC_BB64
+  // The same table supplies material keys, which are indexed by piece count.
+  constexpr Square psqMax = Square(SQUARE_NB - 1);
+#else
+  const Square psqMax = SQ_MAX;
+#endif
   for (Color c : {WHITE, BLACK})
       for (PieceType pt = PAWN; pt <= KING; ++pt)
-          for (Square s = SQ_MIN; s <= SQ_MAX; ++s)
+          for (Square s = SQ_MIN; s <= psqMax; ++s)
               Zobrist::psq[make_piece(c, pt)][s] = rng.rand<Key>();
 
   for (File f = FILE_A; f <= FILE_MAX; ++f)
@@ -522,7 +528,12 @@ Position& Position::set(const Variant* v, const string& fenStr, bool isChess960,
       incremented after Black's move.
 */
 
-  unsigned char col, row, token;
+  unsigned char col, token;
+#ifdef FSF_GENERIC_BB64
+  int row;
+#else
+  unsigned char row;
+#endif
   size_t idx;
   std::istringstream ss(fenStr);
 
@@ -547,7 +558,7 @@ Position& Position::set(const Variant* v, const string& fenStr, bool isChess960,
   {
       if (isdigit(token))
       {
-#ifdef LARGEBOARDS
+#if defined(LARGEBOARDS) || defined(FSF_GENERIC_BB64)
           if (isdigit(ss.peek()))
           {
               sq += 10 * (token - '0') * EAST;
@@ -711,9 +722,15 @@ Position& Position::set(const Variant* v, const string& fenStr, bool isChess960,
       // Ignore if square is invalid or not on side to move relative rank 6.
       else
           while (   ((ss >> col) && (col >= 'a' && col <= 'a' + max_file()))
+#ifdef FSF_GENERIC_BB64
+                 && ((ss >> row) && (row >= 1 && row <= ranks())))
+          {
+              Square epSquare = make_square(File(col - 'a'), Rank(row - 1));
+#else
                  && ((ss >> row) && (row >= '1' && row <= '1' + max_rank())))
           {
               Square epSquare = make_square(File(col - 'a'), Rank(row - '1'));
+#endif
 #ifdef LARGEBOARDS
               // Consider different rank numbering in CECP
               if (max_rank() == RANK_10 && CurrentProtocol == XBOARD)
@@ -732,9 +749,9 @@ Position& Position::set(const Variant* v, const string& fenStr, bool isChess960,
                   && (   !var->fastAttacks
                       || (var->enPassantTypes[sideToMove] & ~piece_set(PAWN))
                       || (   pawn_attacks_bb(~sideToMove, epSquare) & pieces(sideToMove, PAWN)
-                          && (   (pieces(~sideToMove, PAWN) & (epSquare + pawn_push(~sideToMove)))
-                              || (pieces(~sideToMove, PAWN) & (epSquare + 2 * pawn_push(~sideToMove))))
-                          && !((pieces(WHITE) | pieces(BLACK)) & (epSquare | (epSquare + pawn_push(sideToMove)))))))
+                          && (   (pieces(~sideToMove, PAWN) & square_bit(epSquare + pawn_push(~sideToMove)))
+                              || (pieces(~sideToMove, PAWN) & square_bit(epSquare + 2 * pawn_push(~sideToMove))))
+                          && !((pieces(WHITE) | pieces(BLACK)) & (epSquare | square_bit(epSquare + pawn_push(sideToMove)))))))
                   st->epSquares |= epSquare;
           }
   }

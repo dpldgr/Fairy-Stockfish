@@ -211,20 +211,21 @@ namespace {
 
 #ifdef FSF_VARIANT_STRIDE
   void set_rider_directions() {
-      RookDirectionsV = { {NORTH, 0}, {SOUTH, 0}};
-      RookDirectionsH = { {EAST, 0}, {WEST, 0} };
-      BishopDirections = { {NORTH_EAST, 0}, {SOUTH_EAST, 0}, {SOUTH_WEST, 0}, {NORTH_WEST, 0} };
-      LameDabbabaDirections = { {2 * NORTH, 0}, {2 * EAST, 0}, {2 * SOUTH, 0}, {2 * WEST, 0} };
-      HorseDirections = { {2 * SOUTH + WEST, 0}, {2 * SOUTH + EAST, 0}, {SOUTH + 2 * WEST, 0}, {SOUTH + 2 * EAST, 0},
-                                                   {NORTH + 2 * WEST, 0}, {NORTH + 2 * EAST, 0}, {2 * NORTH + WEST, 0}, {2 * NORTH + EAST, 0} };
-      ElephantDirections = { {2 * NORTH_EAST, 0}, {2 * SOUTH_EAST, 0}, {2 * SOUTH_WEST, 0}, {2 * NORTH_WEST, 0} };
-      JanggiElephantDirections = { {NORTH + 2 * NORTH_EAST, 0}, {EAST  + 2 * NORTH_EAST, 0},
-                                                            {EAST  + 2 * SOUTH_EAST, 0}, {SOUTH + 2 * SOUTH_EAST, 0},
-                                                            {SOUTH + 2 * SOUTH_WEST, 0}, {WEST  + 2 * SOUTH_WEST, 0},
-                                                            {WEST  + 2 * NORTH_WEST, 0}, {NORTH + 2 * NORTH_WEST, 0} };
-      GrasshopperDirectionsV = { {NORTH, 1}, {SOUTH, 1}};
-      GrasshopperDirectionsH = { {EAST, 1}, {WEST, 1} };
-      GrasshopperDirectionsD = { {NORTH_EAST, 1}, {SOUTH_EAST, 1}, {SOUTH_WEST, 1}, {NORTH_WEST, 1} };
+      const auto [north, northEast, east, southEast, south, southWest, west, northWest] = piece_compass();
+      RookDirectionsV = { {north, 0}, {south, 0}};
+      RookDirectionsH = { {east, 0}, {west, 0} };
+      BishopDirections = { {northEast, 0}, {southEast, 0}, {southWest, 0}, {northWest, 0} };
+      LameDabbabaDirections = { {2 * north, 0}, {2 * east, 0}, {2 * south, 0}, {2 * west, 0} };
+      HorseDirections = { {2 * south + west, 0}, {2 * south + east, 0}, {south + 2 * west, 0}, {south + 2 * east, 0},
+                                                   {north + 2 * west, 0}, {north + 2 * east, 0}, {2 * north + west, 0}, {2 * north + east, 0} };
+      ElephantDirections = { {2 * northEast, 0}, {2 * southEast, 0}, {2 * southWest, 0}, {2 * northWest, 0} };
+      JanggiElephantDirections = { {north + 2 * northEast, 0}, {east  + 2 * northEast, 0},
+                                                            {east  + 2 * southEast, 0}, {south + 2 * southEast, 0},
+                                                            {south + 2 * southWest, 0}, {west  + 2 * southWest, 0},
+                                                            {west  + 2 * northWest, 0}, {north + 2 * northWest, 0} };
+      GrasshopperDirectionsV = { {north, 1}, {south, 1}};
+      GrasshopperDirectionsH = { {east, 1}, {west, 1} };
+      GrasshopperDirectionsD = { {northEast, 1}, {southEast, 1}, {southWest, 1}, {northWest, 1} };
   }
 #endif
 
@@ -243,6 +244,16 @@ namespace {
 
 #endif
 
+#ifdef FSF_GENERIC_BB64
+  Square piece_destination(Square s, Direction d, int steps = 1) {
+    const auto [dr, df] = piece_direction_coordinates(d);
+    int rank = rank_of(s) + steps * dr;
+    int file = file_of(s) + steps * df;
+    return rank >= 0 && rank < RANK_NB && file >= 0 && file < FILE_NB
+         ? make_square(File(file), Rank(rank)) : SQ_NONE;
+  }
+#endif
+
   template <MovementType MT>
   Bitboard sliding_attack(std::map<Direction, int> directions, Square sq, Bitboard occupied, Color c = WHITE) {
     assert(MT != LAME_LEAPER);
@@ -253,9 +264,12 @@ namespace {
     {
         int count = 0;
         bool hurdle = false;
-        for (Square s = sq + (c == WHITE ? d : -d);
-             is_ok(s) && distance(s, s - (c == WHITE ? d : -d)) <= 2;
-             s += (c == WHITE ? d : -d))
+        const Direction step = c == WHITE ? d : -d;
+#ifdef FSF_GENERIC_BB64
+        for (Square s = piece_destination(sq, step); s != SQ_NONE; s = piece_destination(s, step))
+#else
+        for (Square s = sq + step; is_ok(s) && distance(s, s - step) <= 2; s += step)
+#endif
         {
             if (MT != HOPPER || hurdle)
             {
@@ -280,9 +294,16 @@ namespace {
   }
 
   Bitboard lame_leaper_path(Direction d, Square s) {
+#ifdef FSF_GENERIC_BB64
+    const auto [rank, file] = piece_direction_coordinates(d);
+    const Direction dr = rank < 0 ? SOUTH : NORTH;
+    const Direction df = file < 0 ? WEST : EAST;
+    Square to = piece_destination(s, d);
+#else
     Direction dr = d > 0 ? NORTH : SOUTH;
     Direction df = (std::abs(d % NORTH) < NORTH / 2 ? d % NORTH : -(d % NORTH)) < 0 ? WEST : EAST;
     Square to = s + d;
+#endif
     Bitboard b = 0;
     if (!is_ok(to) || distance(s, to) >= 4)
         return b;
@@ -315,7 +336,11 @@ namespace {
     Bitboard b = 0;
     for (const auto& i : directions)
     {
+#ifdef FSF_GENERIC_BB64
+        Square to = piece_destination(s, i.first);
+#else
         Square to = s + i.first;
+#endif
         if (is_ok(to) && distance(s, to) < 4 && !(lame_leaper_path(i.first, s) & occupied))
             b |= to;
     }
@@ -481,8 +506,12 @@ Bitboard rider_attacks_bb_256(RiderType R, Square s, Bitboard occupied) {
 /// safe_destination() returns the bitboard of target square for the given step
 /// from the given square. If the step is off the board, returns empty bitboard.
 
-inline Bitboard safe_destination(Square s, int step) {
-    Square to = Square(s + step);
+inline Bitboard safe_destination(Square s, Direction step) {
+#ifdef FSF_GENERIC_BB64
+    Square to = piece_destination(s, step);
+#else
+    Square to = s + step;
+#endif
     return is_ok(to) && distance(s, to) <= 3 ? square_bb(to) : Bitboard(0);
 }
 
@@ -741,7 +770,7 @@ void Bitboards::init_pieces() {
 
 #ifdef FSF_VARIANT_STRIDE
 void Bitboards::set_board_geometry(int files, int ranks) {
-  assert(files >= 8 && ranks >= 8 && board_fits(files, ranks));
+  assert(files >= MinGeometryDimension && ranks >= MinGeometryDimension && board_fits(files, ranks));
   FILE_NB = files;
   FILE_MAX = File(files - 1);
   RANK_NB = ranks;
@@ -779,8 +808,19 @@ void Bitboards::init() {
   const auto active_square_distance = [](Square a, Square b) {
       return std::max(std::abs(file_of(a) - file_of(b)), std::abs(rank_of(a) - rank_of(b)));
   };
+#ifdef FSF_GENERIC_BB64
+  const auto LionDirections = piece_compass();
+#else
   const Direction LionDirections[] = {
       NORTH, NORTH_EAST, EAST, SOUTH_EAST, SOUTH, SOUTH_WEST, WEST, NORTH_WEST
+  };
+#endif
+  const auto lion_destination = [&](Square from, int d, int steps = 1) {
+#ifdef FSF_GENERIC_BB64
+      return piece_destination(from, LionDirections[d], steps);
+#else
+      return from + steps * LionDirections[d];
+#endif
   };
 
   if (std::getenv("FSF_INIT_TELEMETRY"))
@@ -796,14 +836,14 @@ void Bitboards::init() {
   {
       for (int first = 0; first < 8; ++first)
       {
-          Square via = Square(int(from) + int(LionDirections[first]));
+          Square via = lion_destination(from, first);
           if (!is_ok(via) || active_square_distance(from, via) != 1)
               continue;
 
           for (int second = 0; second < 8; ++second)
           {
               int path = first * 8 + second;
-              Square to = Square(int(via) + int(LionDirections[second]));
+              Square to = lion_destination(via, second);
               if (!is_ok(to) || active_square_distance(via, to) != 1 || active_square_distance(from, to) > 2)
                   continue;
 
@@ -824,7 +864,7 @@ void Bitboards::init() {
               bool valid = true;
               for (int leg = 0; leg < lion_dog_legs(path); ++leg)
               {
-                  Square to = Square(int(from) + offsets[kind][leg] * int(LionDirections[d]));
+                  Square to = lion_destination(from, d, offsets[kind][leg]);
                   if (!is_ok(to) || active_square_distance(from, to) != offsets[kind][leg]) valid = false;
                   LionDogSquares[from][path][leg] = to;
               }

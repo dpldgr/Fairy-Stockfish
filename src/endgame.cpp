@@ -76,6 +76,11 @@ namespace Endgames {
   std::pair<Map<Value>, Map<ScaleFactor>> maps;
 
   void init() {
+#ifdef FSF_GENERIC_BB64
+    // Registered endgames depend on the orthodox 8x8 layout and KPK bitbase.
+    if (FILE_NB != 8 || RANK_NB != 8)
+        return;
+#endif
 
     add<KPK>("KPK");
     add<KNNK>("KNNK");
