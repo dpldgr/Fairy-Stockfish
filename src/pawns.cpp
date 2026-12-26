@@ -40,18 +40,18 @@ namespace {
   constexpr Score WeakUnopposed = S(13, 24);
 
   // Bonus for blocked pawns at 5th or 6th rank
-  constexpr Score BlockedPawn[RANK_NB - 5] = { S(-17, -6), S(-9, 2) };
+  constexpr Score BlockedPawn[BOARD_RANKS - 5] = { S(-17, -6), S(-9, 2) };
 
-  constexpr Score BlockedStorm[RANK_NB] = {
+  constexpr Score BlockedStorm[BOARD_RANKS] = {
     S(0, 0), S(0, 0), S(75, 78), S(-8, 16), S(-6, 10), S(-6, 6), S(0, 2)
   };
 
   // Connected pawn bonus
-  constexpr int Connected[RANK_NB] = { 0, 5, 7, 11, 23, 48, 87 };
+  constexpr int Connected[BOARD_RANKS] = { 0, 5, 7, 11, 23, 48, 87 };
 
   // Strength of pawn shelter for our king by [distance from edge][rank].
   // RANK_1 = 0 is used for files where we have no pawn, or pawn is behind our king.
-  constexpr Value ShelterStrength[BOARD_FILES / 2][RANK_NB] = {
+  constexpr Value ShelterStrength[BOARD_FILES / 2][BOARD_RANKS] = {
     { V( -5), V( 82), V( 92), V( 54), V( 36), V( 22), V(  28) },
     { V(-44), V( 63), V( 33), V(-50), V(-30), V(-12), V( -62) },
     { V(-11), V( 77), V( 22), V( -6), V( 31), V(  8), V( -45) },
@@ -62,7 +62,7 @@ namespace {
   // RANK_1 = 0 is used for files where the enemy has no pawn, or their pawn
   // is behind our king. Note that UnblockedStorm[0][1-2] accommodate opponent pawn
   // on edge, likely blocked by our king.
-  constexpr Value UnblockedStorm[BOARD_FILES / 2][RANK_NB] = {
+  constexpr Value UnblockedStorm[BOARD_FILES / 2][BOARD_RANKS] = {
     { V( 87), V(-288), V(-168), V( 96), V( 47), V( 44), V( 46) },
     { V( 42), V( -25), V( 120), V( 45), V( 34), V( -9), V( 24) },
     { V( -8), V(  51), V( 167), V( 35), V( -4), V(-16), V(-12) },
@@ -77,7 +77,7 @@ namespace {
 
 
   // Variant bonuses
-  constexpr int HordeConnected[2][RANK_NB] = {{   5, 10,  20, 55, 55, 100, 80 },
+  constexpr int HordeConnected[2][BOARD_RANKS] = {{   5, 10,  20, 55, 55, 100, 80 },
                                               { -10,  5, -10,  5, 25,  40, 30 }};
 
   #undef S

@@ -142,8 +142,8 @@
 namespace Stockfish {
 
 #ifdef FSF_VARIANT_STRIDE
-#if BOARD_FILES != 12 || BOARD_RANKS != 10 || !defined(USE_PEXT)
-#error "variant_stride=yes currently requires the 12x10 hardware PEXT build"
+#if BOARD_SQUARES != 128 || !defined(USE_PEXT) || defined(PRECOMPUTED_MAGICS)
+#error "variant_stride=yes requires the 128-cell hardware PEXT build"
 #endif
 #define GEOMETRY_CONSTEXPR inline
 #else
@@ -846,10 +846,10 @@ enum Square : int {
 };
 #ifdef FSF_VARIANT_STRIDE
 enum Direction : int { EAST = 1, WEST = -1 };
-inline Direction NORTH = Direction(BOARD_FILES), SOUTH = Direction(-BOARD_FILES);
-inline Direction NORTH_EAST = Direction(BOARD_FILES + 1), NORTH_WEST = Direction(BOARD_FILES - 1);
-inline Direction SOUTH_EAST = Direction(1 - BOARD_FILES), SOUTH_WEST = Direction(-1 - BOARD_FILES);
-inline Square SQ_MAX = Square(BOARD_SQUARES - 1);
+inline Direction NORTH = Direction(8), SOUTH = Direction(-8);
+inline Direction NORTH_EAST = Direction(8 + 1), NORTH_WEST = Direction(8 - 1);
+inline Direction SOUTH_EAST = Direction(1 - 8), SOUTH_WEST = Direction(-1 - 8);
+inline Square SQ_MAX = Square(63);
 #else
 enum Direction : int {
   NORTH = BOARD_FILES,
@@ -872,15 +872,26 @@ enum File : int {
 #endif
 };
 #ifdef FSF_VARIANT_STRIDE
-inline int FILE_NB = BOARD_FILES;
-inline File FILE_MAX = File(BOARD_FILES - 1);
+inline int FILE_NB = 8;
+inline File FILE_MAX = FILE_H;
 #endif
 
 enum Rank : int {
   RANK_1 = 0, RANK_2 = 1, RANK_3 = 2, RANK_4 = 3, RANK_5 = 4, RANK_6 = 5, RANK_7 = 6, RANK_8 = 7, RANK_9 = 8, RANK_10 = 9, RANK_11 = 10, RANK_12 = 11, RANK_13 = 12, RANK_14 = 13, RANK_15 = 14, RANK_16 = 15, RANK_17 = 16, RANK_18 = 17, RANK_19 = 18, RANK_20 = 19, RANK_21 = 20, RANK_22 = 21, RANK_23 = 22, RANK_24 = 23, RANK_25 = 24, RANK_26 = 25, RANK_27 = 26, RANK_28 = 27, RANK_29 = 28, RANK_30 = 29, RANK_31 = 30, RANK_32 = 31, RANK_33 = 32, RANK_34 = 33, RANK_35 = 34, RANK_36 = 35, RANK_37 = 36, RANK_38 = 37, RANK_39 = 38, RANK_40 = 39, RANK_41 = 40, RANK_42 = 41, RANK_43 = 42, RANK_44 = 43, RANK_45 = 44, RANK_46 = 45, RANK_47 = 46, RANK_48 = 47,
+#ifndef FSF_VARIANT_STRIDE
   RANK_NB = BOARD_RANKS,
   RANK_MAX = RANK_NB - 1
+#endif
 };
+#ifdef FSF_VARIANT_STRIDE
+inline int RANK_NB = 8;
+inline Rank RANK_MAX = RANK_8;
+
+constexpr bool board_fits(int files, int ranks) {
+  return files >= 8 && ranks >= 8 && files <= BOARD_FILES && ranks <= BOARD_RANKS
+      && files * ranks <= SQUARE_NB;
+}
+#endif
 // Keep track of what a move changes on the board (used by NNUE)
 struct DirtyPiece {
 
@@ -1159,13 +1170,13 @@ constexpr File operator"" _file(unsigned long long n) {
   return n >= 1 && n <= unsigned(FILE_MAX + 1) ? File(n - 1) : *static_cast<volatile File*>(nullptr);
 }
 
-constexpr Rank operator"" _rank(const char* s, size_t n) {
+GEOMETRY_CONSTEXPR Rank operator"" _rank(const char* s, size_t n) {
   int r = rank_index_from_string(std::string_view(s, n));
 
   return r >= RANK_1 && r <= RANK_MAX ? Rank(r) : *static_cast<volatile Rank*>(nullptr);
 }
 
-constexpr Rank operator"" _rank(unsigned long long n) {
+GEOMETRY_CONSTEXPR Rank operator"" _rank(unsigned long long n) {
   return n >= 1 && n <= unsigned(RANK_MAX + 1) ? Rank(n - 1) : *static_cast<volatile Rank*>(nullptr);
 }
 

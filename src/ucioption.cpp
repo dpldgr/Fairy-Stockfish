@@ -82,45 +82,83 @@ namespace {
 // attack tables. Stop search before discarding any position's variant data.
 bool stride_enabled = false;
 unsigned geometry_revision = 0;
-std::map<string, int> variant_widths;
+using Geometry = std::pair<int, int>;
+
+struct VariantGeometry {
+    Geometry board;
+    Geometry containingBoard;
+};
+
+std::map<string, VariantGeometry> variant_geometries;
 std::vector<string> variant_sources;
+Geometry active_geometry;
 
 void stop_for_geometry_change() {
     Threads.stop = true;
     Threads.main()->wait_for_search_finished();
 }
 
-void rebuild_variant_geometry(int width) {
+void load_geometry(Geometry geometry) {
+    const auto [files, ranks] = geometry;
     variants.clear_all();
     pieceMap.clear_all();
-    Bitboards::set_file_stride(width);
+    Bitboards::set_board_geometry(files, ranks);
     pieceMap.init();
     variants.init();
-    Bitboards::init();
     for (const auto& source : variant_sources)
     {
         std::istringstream input(source);
-        variants.parse_istream<false>(input);
+        variants.parse_istream<false>(input, true);
     }
+}
 
+void index_variant_geometries() {
+    variant_geometries.clear();
+    // Every supported rectangle fits in one of these maximum-height boards.
+    // Build only the rules here. The attack tables are built for the selected geometry.
+    for (int files = 8; files <= BOARD_FILES; ++files)
+    {
+        const Geometry geometry{files, BOARD_SQUARES / files};
+        load_geometry(geometry);
+        for (const auto& [name, rules] : variants)
+        {
+            const Geometry board{rules->maxFile + 1, rules->maxRank + 1};
+            if (board_fits(board.first, board.second))
+                variant_geometries.try_emplace(name, VariantGeometry{board, geometry});
+        }
+    }
+}
+
+bool select_geometry(const string& name) {
+    const auto found = variant_geometries.find(name);
+    if (found == variant_geometries.end())
+        return false;
+    active_geometry = found->second.board;
+    load_geometry(active_geometry);
+    if (variants.find(name) == variants.end())
+    {
+        // A child can inherit a template that needs a larger board.
+        active_geometry = found->second.containingBoard;
+        load_geometry(active_geometry);
+    }
+    Bitboards::init();
+    return variants.find(name) != variants.end();
+}
+
+void refresh_variant_choices() {
+    std::vector<string> names;
+    for (const auto& entry : variant_geometries)
+        names.push_back(entry.first);
+    Options["UCI_Variant"].set_combo(std::move(names));
+}
+
+void finish_geometry_change() {
     Position::init();
     Endgames::maps.first.clear();
     Endgames::maps.second.clear();
     Endgames::init();
     Search::clear();
     ++geometry_revision;
-}
-
-void index_variant_widths() {
-    std::vector<string> names;
-    variant_widths.clear();
-    for (const auto& [name, rules] : variants)
-        if (rules->maxFile >= FILE_H)
-        {
-            variant_widths.emplace(name, rules->maxFile + 1);
-            names.push_back(name);
-        }
-    Options["UCI_Variant"].set_combo(std::move(names));
 }
 
 } // namespace
@@ -132,8 +170,9 @@ unsigned stride_revision() { return geometry_revision; }
 void load_stride_variants(string text) {
     variant_sources.push_back(std::move(text));
     stop_for_geometry_change();
-    rebuild_variant_geometry(BOARD_FILES);
-    index_variant_widths();
+    index_variant_geometries();
+    refresh_variant_choices();
+    active_geometry = {};
     on_variant_set(Options["UCI_Variant"]);
 }
 #endif
@@ -175,21 +214,15 @@ void on_variant_set(const Option &o) {
     if (stride_enabled)
     {
         const string name = o;
-        const auto target = variant_widths.find(name);
+        const auto& target = variant_geometries.at(name);
         stop_for_geometry_change();
-        if (target != variant_widths.end() && FILE_NB != target->second)
+        if (target.board != active_geometry || variants.find(name) == variants.end())
         {
-            rebuild_variant_geometry(target->second);
-            if (variants.find(name) == variants.end())
-            {
-                // A custom variant may inherit a template that is wider
-                // than the child can address in compact geometry.
-                rebuild_variant_geometry(BOARD_FILES);
-                sync_cout << "info string Cannot materialize " << name
-                          << " in compact geometry; using build stride" << sync_endl;
-            }
+            select_geometry(name);
+            finish_geometry_change();
         }
-        sync_cout << "info string " << name << " uses native file stride " << FILE_NB << sync_endl;
+        sync_cout << "info string " << name << " uses " << FILE_NB << "x" << RANK_NB
+                  << " geometry" << sync_endl;
     }
 #endif
     // Re-initialize NNUE
@@ -202,18 +235,31 @@ void on_variant_set(const Option &o) {
 #ifdef FSF_VARIANT_STRIDE
 bool enable_variant_stride() {
     stride_enabled = true;
-    index_variant_widths();
+    index_variant_geometries();
+    refresh_variant_choices();
     if (const char* path = std::getenv("FAIRY_STOCKFISH_VARIANT_PATH"))
         Options["VariantPath"] = string(path);
     const char* requested = std::getenv("FSF_STRIDE_TEST_VARIANT");
     const string name = requested ? requested : "chess";
-    if (!variant_widths.count(name))
+    if (!variant_geometries.count(name))
     {
-        std::cerr << "Unknown stride test variant or width below eight: " << name << std::endl;
+        std::cerr << "Unknown variant or unsupported 128-cell geometry: " << name << std::endl;
         return false;
     }
     Options["UCI_Variant"].set_default(name);
     return true;
+}
+
+bool prepare_replay_geometry(const string& name, string source) {
+    variant_sources.clear();
+    if (!source.empty())
+        variant_sources.push_back(std::move(source));
+    index_variant_geometries();
+    if (select_geometry(name) && !variants.find(name)->second->twoBoards)
+        return true;
+    variants.clear_all();
+    pieceMap.clear_all();
+    return false;
 }
 #endif
 

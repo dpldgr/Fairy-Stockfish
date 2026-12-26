@@ -298,7 +298,7 @@ namespace Stockfish::Eval::NNUE {
 
     std::stringstream ss;
 
-    char board[3*RANK_NB+1][8*BOARD_FILES+2];
+    char board[3*BOARD_RANKS+1][8*BOARD_FILES+2];
     std::memset(board, ' ', sizeof(board));
     for (int row = 0; row < 3*pos.ranks()+1; ++row)
       board[row][8*FILE_NB+1] = '\0';

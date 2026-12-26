@@ -43,7 +43,7 @@ Square LionVia[SQUARE_NB][64];
 Square LionTo[SQUARE_NB][64];
 Square LionDogSquares[SQUARE_NB][32][3];
 uint32_t LionDogValidPathMask[SQUARE_NB];
-Bitboard BoardSizeBB[BOARD_FILES][RANK_NB];
+Bitboard BoardSizeBB[BOARD_FILES][BOARD_RANKS];
 RiderType AttackRiderTypes[PIECE_TYPE_NB];
 RiderType MoveRiderTypes[2][PIECE_TYPE_NB];
 std::vector<SkipRayProfile> SkipRayProfiles;
@@ -80,6 +80,22 @@ Magic* magics[] = {BishopMagics, RookMagicsH, RookMagicsV, CannonMagicsH, Cannon
 
 namespace {
 
+#ifdef FSF_VARIANT_STRIDE
+  std::vector<Bitboard> RookTableH;
+  std::vector<Bitboard> RookTableV;
+  std::vector<Bitboard> BishopTable;
+  std::vector<Bitboard> CannonTableH;
+  std::vector<Bitboard> CannonTableV;
+  std::vector<Bitboard> LameDabbabaTable;
+  std::vector<Bitboard> HorseTable;
+  std::vector<Bitboard> ElephantTable;
+  std::vector<Bitboard> JanggiElephantTable;
+  std::vector<Bitboard> CannonDiagTable;
+  std::vector<Bitboard> NightriderTable;
+  std::vector<Bitboard> GrasshopperTableH;
+  std::vector<Bitboard> GrasshopperTableV;
+  std::vector<Bitboard> GrasshopperTableD;
+#else
   constexpr int square_file(int s) { return s % BOARD_FILES; }
   constexpr int square_rank(int s) { return s / BOARD_FILES; }
   constexpr int abs_int(int x) { return x < 0 ? -x : x; }
@@ -159,6 +175,8 @@ namespace {
 #endif
 #endif
 
+#endif
+
 #ifdef FSF_VARIANT_STRIDE
   std::map<Direction, int> RookDirectionsV;
   std::map<Direction, int> RookDirectionsH;
@@ -210,11 +228,17 @@ namespace {
 
   enum MovementType { RIDER, HOPPER, LAME_LEAPER, HOPPER_RANGE };
 
+#ifdef FSF_VARIANT_STRIDE
+  template <MovementType MT>
+  void init_magics(std::vector<Bitboard>& table, Magic magics[], const std::map<Direction, int>& directions);
+#else
   template <MovementType MT, size_t TableSize>
 #ifdef PRECOMPUTED_MAGICS
   void init_magics(Bitboard (&table)[TableSize], Magic magics[], std::map<Direction, int> directions, const Bitboard magicsInit[]);
 #else
   void init_magics(Bitboard (&table)[TableSize], Magic magics[], std::map<Direction, int> directions);
+#endif
+
 #endif
 
   template <MovementType MT>
@@ -714,11 +738,15 @@ void Bitboards::init_pieces() {
 /// startup and relies on global objects to be already zero-initialized.
 
 #ifdef FSF_VARIANT_STRIDE
-void Bitboards::set_file_stride(int files) {
-  assert(files >= 8 && files <= BOARD_FILES);
+void Bitboards::set_board_geometry(int files, int ranks) {
+  assert(board_fits(files, ranks));
   FILE_NB = files;
   FILE_MAX = File(files - 1);
-  SQ_MAX = Square(files * BOARD_RANKS - 1);
+  RANK_NB = ranks;
+  RANK_MAX = Rank(ranks - 1);
+  SQ_MAX = Square(files * ranks - 1);
+  for (Square s = SQ_MIN; s <= SQ_MAX; ++s)
+      SquareBB[s] = make_bitboard(s);
   NORTH = Direction(files);
   SOUTH = Direction(-files);
   NORTH_EAST = Direction(files + 1);
@@ -910,7 +938,38 @@ namespace {
   // www.chessprogramming.org/Magic_Bitboards. In particular, here we use the so
   // called "fancy" approach.
 
-#ifndef BITBOARD_MULTIWORD
+#ifdef FSF_VARIANT_STRIDE
+  template <MovementType MT>
+  void init_magics(std::vector<Bitboard>& table, Magic magics[], const std::map<Direction, int>& directions) {
+    std::array<size_t, SQUARE_NB> offsets;
+    size_t total = 0;
+    for (Square s = SQ_MIN; s <= SQ_MAX; ++s)
+    {
+        const Bitboard edges = ((Rank1BB | rank_bb(RANK_MAX)) & ~rank_bb(s))
+                             | ((FileABB | file_bb(FILE_MAX)) & ~file_bb(s));
+        auto& entry = magics[s];
+        entry.mask = (MT == LAME_LEAPER ? lame_leaper_path(directions, s)
+                       : sliding_attack<MT == HOPPER ? HOPPER_RANGE : MT>(directions, s, 0)) & ~edges;
+        offsets[s] = total;
+        total += size_t(1) << popcount(entry.mask);
+    }
+
+    // Size the table before assigning pointers into it.
+    std::vector<Bitboard>(total).swap(table);
+    for (Square s = SQ_MIN; s <= SQ_MAX; ++s)
+    {
+        auto& entry = magics[s];
+        entry.attacks = table.data() + offsets[s];
+        Bitboard blockers = 0;
+        do {
+            entry.attacks[pext(blockers, entry.mask)] = MT == LAME_LEAPER
+                ? lame_leaper_attack(directions, s, blockers)
+                : sliding_attack<MT>(directions, s, blockers);
+            blockers = (blockers - entry.mask) & entry.mask;
+        } while (blockers);
+    }
+  }
+#elif !defined(BITBOARD_MULTIWORD)
   template <MovementType MT, size_t TableSize>
 #ifdef PRECOMPUTED_MAGICS
   void init_magics(Bitboard (&table)[TableSize], Magic magics[], std::map<Direction, int> directions, const Bitboard magicsInit[]) {

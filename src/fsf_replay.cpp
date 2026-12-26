@@ -36,15 +36,29 @@ struct Engine {
 
     const Variant *get(const char *name, const char *path) {
         if (!ready) {
-            if (*path && !std::ifstream(std::filesystem::u8path(path)))
-                throw std::invalid_argument("Cannot read FSF replay variant configuration");
+            std::ifstream source;
+            if (*path)
+            {
+                source.open(std::filesystem::u8path(path));
+                if (!source)
+                    throw std::invalid_argument("Cannot read FSF replay variant configuration");
+            }
             static char executable[] = "binz_replay";
             static char *argv[] = {executable, nullptr};
+            CommandLine::init(1, argv);
+#ifdef FSF_VARIANT_STRIDE
+            std::string rules;
+            if (source.is_open())
+                rules.assign(std::istreambuf_iterator<char>(source), {});
+            if (!UCI::prepare_replay_geometry(name, std::move(rules)))
+                throw std::invalid_argument("FSF replay needs a supported single-board 128-cell variant");
+            UCI::init(Options);
+#else
             pieceMap.init();
             variants.init();
-            CommandLine::init(1, argv);
             UCI::init(Options);
             Bitboards::init();
+#endif
             Position::init();
             Bitbases::init();
             Endgames::init();
@@ -53,8 +67,10 @@ struct Engine {
             Options["Use NNUE"] = std::string("false");
             ready = true;
             config = path;
+#ifndef FSF_VARIANT_STRIDE
             if (!config.empty())
                 Options["VariantPath"] = config;
+#endif
         }
         if (config != path || (!variant.empty() && variant != name))
             throw std::invalid_argument("An FSF replay library instance uses one variant configuration");

@@ -385,10 +385,11 @@ else ifneq ($(filter 16x16,$(requested_board_size)),)
 	override precomputedmagics = no
 endif
 
-CXXFLAGS += -DBOARD_FILES=$(board_files) -DBOARD_RANKS=$(board_ranks)
-
 ifeq ($(variant_stride),yes)
-	CXXFLAGS += -DFSF_VARIANT_STRIDE
+	CXXFLAGS += -DFSF_VARIANT_STRIDE -DBOARD_FILES=16 -DBOARD_RANKS=16 -DBOARD_SQUARES=128
+	override precomputedmagics = no
+else
+	CXXFLAGS += -DBOARD_FILES=$(board_files) -DBOARD_RANKS=$(board_ranks)
 endif
 
 # Use precomputed magics by default if pext is not available for non-8x8 boards.
@@ -835,6 +836,8 @@ else
 	@echo ""
 	@echo "make build ARCH=x86-64 COMP=gcc largeboards=yes"
 	@echo "make dll_decompressor ARCH=x86-64-bmi2 board_files=9 board_ranks=14 piece_slots=64"
+	@echo "make build ARCH=x86-64-bmi2 variant_stride=yes nnue=no"
+	@echo "Runtime geometry: both dimensions at least 8 and at most 128 cells total."
 	@echo "make build ARCH=x86-64 board_files=16 board_ranks=8"
 	@echo "make build ARCH=x86-64 board_files=25 board_ranks=25 piece_slots=512 gating=no"
 	@echo "make build ARCH=x86-64 board_files=36 board_ranks=36 piece_slots=512 gating=no"

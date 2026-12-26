@@ -37,7 +37,7 @@ namespace Bitboards {
 
 void init_pieces();
 #ifdef FSF_VARIANT_STRIDE
-void set_file_stride(int files);
+void set_board_geometry(int files, int ranks);
 #endif
 void init();
 std::string pretty(Bitboard b);
@@ -57,6 +57,9 @@ constexpr Bitboard make_board_mask(int files, int ranks) {
 }
 
 GEOMETRY_CONSTEXPR Bitboard make_file_mask(int file) {
+#ifdef FSF_VARIANT_STRIDE
+  if (file >= FILE_NB) return 0;
+#endif
   Bitboard b = 0;
   for (int r = 0; r < RANK_NB; ++r)
       b = b | square_bit(r * FILE_NB + file);
@@ -74,6 +77,9 @@ GEOMETRY_CONSTEXPR Bitboard make_dark_squares() {
 
 
 GEOMETRY_CONSTEXPR Bitboard make_rank_mask(int rank) {
+#ifdef FSF_VARIANT_STRIDE
+  if (rank >= RANK_NB) return 0;
+#endif
   Bitboard b = 0;
   for (int f = 0; f < FILE_NB; ++f)
       b = b | square_bit(rank * FILE_NB + f);
@@ -168,7 +174,7 @@ constexpr int lion_dog_legs(int path) { return path % 4 < 2 ? 3 : 2; }
 constexpr int lion_dog_shared_path(int direction, int kind) {
   return direction * 8 + (kind == 0 ? direction : (direction + 4) % 8);
 }
-extern Bitboard BoardSizeBB[BOARD_FILES][RANK_NB];
+extern Bitboard BoardSizeBB[BOARD_FILES][BOARD_RANKS];
 extern RiderType AttackRiderTypes[PIECE_TYPE_NB];
 extern RiderType MoveRiderTypes[2][PIECE_TYPE_NB];
 

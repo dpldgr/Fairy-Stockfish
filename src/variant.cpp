@@ -38,7 +38,7 @@ namespace {
     Variant* variant_base() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = new Variant();
         }
@@ -49,7 +49,7 @@ namespace {
     Variant* chess_variant_base() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PNBRQ................Kpnbrq................k";
@@ -62,7 +62,7 @@ namespace {
     Variant* chess_variant(bool orthodoxInsufficientMaterial = false) {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->nnueAlias = "nn-";
@@ -76,7 +76,7 @@ namespace {
     Variant* chess960_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant<VariantFiles, VariantRanks>(true)->init();
             v->chess960 = true;
@@ -89,7 +89,7 @@ namespace {
     Variant* nocastle_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant<VariantFiles, VariantRanks>()->init();
             v->startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1";
@@ -103,7 +103,7 @@ namespace {
     Variant* armageddon_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant<VariantFiles, VariantRanks>()->init();
             v->materialCounting = BLACK_DRAW_ODDS;
@@ -116,7 +116,7 @@ namespace {
     Variant* torpedo_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->doubleStepRegion[WHITE] = AllSquares;
@@ -130,7 +130,7 @@ namespace {
     Variant* berolina_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->remove_piece(PAWN);
@@ -148,7 +148,7 @@ namespace {
     Variant* pawnsideways_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->remove_piece(PAWN);
@@ -166,7 +166,7 @@ namespace {
     Variant* pawnback_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->remove_piece(PAWN);
@@ -186,7 +186,7 @@ namespace {
     Variant* legan_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v =  chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->remove_piece(PAWN);
@@ -206,7 +206,7 @@ namespace {
     Variant* fairy_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->add_piece(SILVER, 's');
@@ -222,7 +222,7 @@ namespace {
     Variant* raazuvaa_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1";
@@ -237,7 +237,7 @@ namespace {
     Variant* makruk_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->variantTemplate = "makruk";
@@ -265,7 +265,7 @@ namespace {
     Variant* makpong_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = makruk_variant<VariantFiles, VariantRanks>()->init();
             v->makpongRule = true;
@@ -278,7 +278,7 @@ namespace {
     Variant* cambodian_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = makruk_variant<VariantFiles, VariantRanks>()->init();
             v->startFen = "rnsmksnr/8/pppppppp/8/8/PPPPPPPP/8/RNSKMSNR w DEde - 0 1";
@@ -296,7 +296,7 @@ namespace {
     Variant* karouk_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = cambodian_variant<VariantFiles, VariantRanks>()->init();
             v->checkCounting = true;
@@ -310,7 +310,7 @@ namespace {
     Variant* asean_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->remove_piece(BISHOP);
@@ -332,7 +332,7 @@ namespace {
     Variant* aiwok_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = makruk_variant<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PN.R...A..SKpn.r...a..sk";
@@ -351,7 +351,7 @@ namespace {
     Variant* shatranj_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->variantTemplate = "shatranj";
@@ -378,7 +378,7 @@ namespace {
     Variant* chaturanga_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = shatranj_variant<VariantFiles, VariantRanks>()->init();
             v->startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1";
@@ -394,7 +394,7 @@ namespace {
     Variant* amazon_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PNBR..............AKpnbr..............ak";
@@ -416,7 +416,7 @@ namespace {
     Variant* georgian_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = amazon_variant<VariantFiles, VariantRanks>()->init();
             v->startFen = "rnbakbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBAKBNR w - - 0 1";
@@ -433,7 +433,7 @@ namespace {
     Variant* nightrider_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->remove_piece(KNIGHT);
@@ -449,7 +449,7 @@ namespace {
     Variant* grasshopper_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->add_piece(CUSTOM_PIECE_1, 'g', "gQ");
@@ -467,7 +467,7 @@ namespace {
     Variant* hoppelpoppel_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->remove_piece(KNIGHT);
@@ -485,7 +485,7 @@ namespace {
     Variant* newzealand_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->remove_piece(ROOK);
@@ -504,7 +504,7 @@ namespace {
     Variant* kingofthehill_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->flagPiece[WHITE] = v->flagPiece[BLACK] = KING;
@@ -520,7 +520,7 @@ namespace {
     Variant* racingkings_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->startFen = "8/8/8/8/8/8/krbnNBRK/qrbnNBRQ w - - 0 1";
@@ -540,7 +540,7 @@ namespace {
     Variant* knightmate_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->add_piece(COMMONER, 'm');
@@ -560,7 +560,7 @@ namespace {
     Variant* misere_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->checkmateValue = VALUE_MATE;
@@ -574,7 +574,7 @@ namespace {
     Variant* losers_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->checkmateValue = VALUE_MATE;
@@ -593,7 +593,7 @@ namespace {
     Variant* giveaway_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->variantTemplate = "giveaway";
@@ -617,7 +617,7 @@ namespace {
     Variant* antichess_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = giveaway_variant<VariantFiles, VariantRanks>()->init();
             v->startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1";
@@ -633,7 +633,7 @@ namespace {
     Variant* suicide_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = antichess_variant<VariantFiles, VariantRanks>()->init();
             v->stalematePieceCount = true;
@@ -649,7 +649,7 @@ namespace {
     Variant* codrus_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = giveaway_variant<VariantFiles, VariantRanks>()->init();
             v->promotionPieceTypes[WHITE] = piece_set(QUEEN) | ROOK | BISHOP | KNIGHT;
@@ -664,7 +664,7 @@ namespace {
     Variant* extinction_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->remove_piece(KING);
@@ -683,7 +683,7 @@ namespace {
     Variant* kinglet_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = extinction_variant<VariantFiles, VariantRanks>()->init();
             v->promotionPieceTypes[WHITE] = piece_set(COMMONER);
@@ -698,7 +698,7 @@ namespace {
     Variant* threekings_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->remove_piece(KING);
@@ -717,7 +717,7 @@ namespace {
     Variant* horde_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->startFen = "rnbqkbnr/pppppppp/8/1PP2PP1/PPPPPPPP/PPPPPPPP/PPPPPPPP/PPPPPPPP w kq - 0 1";
@@ -736,7 +736,7 @@ namespace {
     Variant* petrified_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = pawnsideways_variant<VariantFiles, VariantRanks>()->init();
             v->remove_piece(KING);
@@ -755,7 +755,7 @@ namespace {
     Variant* nocheckatomic_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->variantTemplate = "atomic";
@@ -775,7 +775,7 @@ namespace {
     Variant* atomic_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = nocheckatomic_variant<VariantFiles, VariantRanks>()->init();
             v->extinctionPseudoRoyal = true;
@@ -790,7 +790,7 @@ namespace {
     Variant* atomar_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = nocheckatomic_variant<VariantFiles, VariantRanks>()->init();
             v->blastImmuneTypes = piece_set(COMMONER);
@@ -805,7 +805,7 @@ namespace {
     Variant* duck_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks && IsAllVars)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->remove_piece(KING);
@@ -824,7 +824,7 @@ namespace {
     Variant* isolation_variant() { //https://boardgamegeek.com/boardgame/1875/isolation
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->maxRank = RANK_8;
@@ -843,7 +843,7 @@ namespace {
     Variant* isolation7x7_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = isolation_variant<VariantFiles, VariantRanks>()->init();
             v->maxRank = RANK_7;
@@ -858,7 +858,7 @@ namespace {
     Variant* snailtrail_variant() { //https://boardgamegeek.com/boardgame/37135/snailtrail
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->maxRank = RANK_7;
@@ -876,7 +876,7 @@ namespace {
     Variant* joust_variant() { //https://www.chessvariants.com/programs.dir/joust.html
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             //This page mainly describes a variant where position on home row is randomized, but also a variant where they start in the centre(implemented here)
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
@@ -893,7 +893,7 @@ namespace {
     Variant* fox_and_hounds_variant() { //https://boardgamegeek.com/boardgame/148180/fox-and-hounds
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->reset_pieces();
@@ -914,7 +914,7 @@ namespace {
     Variant* threecheck_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 3+3 0 1";
@@ -928,7 +928,7 @@ namespace {
     Variant* fivecheck_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = threecheck_variant<VariantFiles, VariantRanks>()->init();
             v->startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 5+5 0 1";
@@ -943,7 +943,7 @@ namespace {
     Variant* crazyhouse_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->variantTemplate = "crazyhouse";
@@ -960,7 +960,7 @@ namespace {
     Variant* loop_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = crazyhouse_variant<VariantFiles, VariantRanks>()->init();
             v->dropLoop = true;
@@ -975,7 +975,7 @@ namespace {
     Variant* chessgi_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = loop_variant<VariantFiles, VariantRanks>()->init();
             v->firstRankPawnDrops = true;
@@ -990,7 +990,7 @@ namespace {
     Variant* bughouse_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = crazyhouse_variant<VariantFiles, VariantRanks>()->init();
             v->variantTemplate = "bughouse";
@@ -1006,7 +1006,7 @@ namespace {
     Variant* koedem_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = bughouse_variant<VariantFiles, VariantRanks>()->init();
             v->remove_piece(KING);
@@ -1027,7 +1027,7 @@ namespace {
     Variant* pocketknight_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->variantTemplate = "bughouse";
@@ -1045,7 +1045,7 @@ namespace {
     Variant* placement_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->variantTemplate = "bughouse";
@@ -1068,7 +1068,7 @@ namespace {
     Variant* sittuyin_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = makruk_variant<VariantFiles, VariantRanks>()->init();
             v->variantTemplate = "bughouse";
@@ -1098,7 +1098,7 @@ namespace {
     Variant* seirawan_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->variantTemplate = "seirawan";
@@ -1120,7 +1120,7 @@ namespace {
     Variant* shouse_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = seirawan_variant<VariantFiles, VariantRanks>()->init();
             v->variantTemplate = "crazyhouse";
@@ -1139,7 +1139,7 @@ namespace {
     Variant* dragon_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->variantTemplate = "bughouse";
@@ -1162,7 +1162,7 @@ namespace {
     Variant* paradigm_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->remove_piece(BISHOP);
@@ -1177,7 +1177,7 @@ namespace {
     Variant* minishogi_variant_base() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = variant_base<VariantFiles, VariantRanks>()->init();
             v->variantTemplate = "shogi";
@@ -1220,7 +1220,7 @@ namespace {
     Variant* minishogi_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = minishogi_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "P.BR.S...G.+.++.+Kp.br.s...g.+.++.+k";
@@ -1238,7 +1238,7 @@ namespace {
     Variant* kyotoshogi_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = minishogi_variant_base<VariantFiles, VariantRanks>()->init();
             v->add_piece(LANCE, 'l');
@@ -1269,7 +1269,7 @@ namespace {
     Variant* microshogi_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = kyotoshogi_variant<VariantFiles, VariantRanks>()->init();
             v->maxFile = FILE_D;
@@ -1294,7 +1294,7 @@ namespace {
     Variant* dobutsu_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = minishogi_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "C....E...G.+.....Lc....e...g.+.....l";
@@ -1331,7 +1331,7 @@ namespace {
     Variant* gorogoroshogi_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = minishogi_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "P....S...G.+....+Kp....s...g.+....+k";
@@ -1350,7 +1350,7 @@ namespace {
     Variant* judkinsshogi_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = minishogi_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PNBR.S...G.++++.+Kpnbr.s...g.++++.+k";
@@ -1370,7 +1370,7 @@ namespace {
     Variant* torishogi_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = variant_base<VariantFiles, VariantRanks>()->init();
             v->variantTemplate = "shogi";
@@ -1415,7 +1415,7 @@ namespace {
     Variant* euroshogi_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = minishogi_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PNBR.....G.++++Kpnbr.....g.++++k";
@@ -1436,7 +1436,7 @@ namespace {
     Variant* losalamos_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PN.RQ................Kpn.rq................k";
@@ -1459,7 +1459,7 @@ namespace {
     Variant* gardner_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->maxRank = RANK_5;
@@ -1479,7 +1479,7 @@ namespace {
     Variant* almost_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PNBR............CKpnbr............ck";
@@ -1498,7 +1498,7 @@ namespace {
     Variant* sortofalmost_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant<VariantFiles, VariantRanks>();
             v->pieceToCharTable = "PNBRQ...........CKpnbrq...........ck";
@@ -1516,7 +1516,7 @@ namespace {
     Variant* chigorin_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PNBR............CKpnbrq............k";
@@ -1533,7 +1533,7 @@ namespace {
     Variant* perfect_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->add_piece(CHANCELLOR, 'c');
@@ -1552,7 +1552,7 @@ namespace {
     Variant* spartan_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = threekings_variant<VariantFiles, VariantRanks>()->init();
             v->add_piece(DRAGON, 'g');
@@ -1580,7 +1580,7 @@ namespace {
     Variant* shatar_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PNBR..........J......Kpnbr..........j......k";
@@ -1605,7 +1605,7 @@ namespace {
     Variant* coregal_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->extinctionValue = -VALUE_MATE;
@@ -1621,7 +1621,7 @@ namespace {
     Variant* clobber_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "P.................p.................";
@@ -1643,7 +1643,7 @@ namespace {
     Variant* breakthrough_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "P.................p.................";
@@ -1665,7 +1665,7 @@ namespace {
     Variant* ataxx_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "P.................p.................";
@@ -1697,7 +1697,7 @@ namespace {
     Variant* flipersi_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "P.................p.................";
@@ -1728,7 +1728,7 @@ namespace {
     Variant* flipello_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = flipersi_variant<VariantFiles, VariantRanks>()->init();
             v->startFen = "8/8/8/3pP3/3Pp3/8/8/8[PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp] w 0 1";
@@ -1743,7 +1743,7 @@ namespace {
     Variant* minixiangqi_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->variantTemplate = "xiangqi";
@@ -1775,7 +1775,7 @@ namespace {
     Variant* shogi_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = minishogi_variant_base<VariantFiles, VariantRanks>()->init();
             v->maxRank = RANK_9;
@@ -1796,7 +1796,7 @@ namespace {
     Variant* checkshogi_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = shogi_variant<VariantFiles, VariantRanks>()->init();
             v->checkCounting = true;
@@ -1810,7 +1810,7 @@ namespace {
     Variant* shoshogi_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = shogi_variant<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PNBRLSE..G.+.++.++Kpnbrlse..g.+.++.++k";
@@ -1835,7 +1835,7 @@ namespace {
     Variant* yarishogi_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = variant_base<VariantFiles, VariantRanks>()->init();
             v->variantTemplate = "shogi";
@@ -1878,7 +1878,7 @@ namespace {
     Variant* okisakishogi_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = minishogi_variant_base<VariantFiles, VariantRanks>()->init();
             v->maxRank = RANK_10;
@@ -1900,7 +1900,7 @@ namespace {
     Variant* capablanca_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PNBRQ..AC............Kpnbrq..ac............k";
@@ -1923,7 +1923,7 @@ namespace {
     Variant* capahouse_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = capablanca_variant<VariantFiles, VariantRanks>()->init();
             v->startFen = "rnabqkbcnr/pppppppppp/10/10/10/10/PPPPPPPPPP/RNABQKBCNR[] w KQkq - 0 1";
@@ -1939,7 +1939,7 @@ namespace {
     Variant* caparandom_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = capablanca_variant<VariantFiles, VariantRanks>()->init();
             v->chess960 = true;
@@ -1954,7 +1954,7 @@ namespace {
     Variant* gothic_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = capablanca_variant<VariantFiles, VariantRanks>()->init();
             v->startFen = "rnbqckabnr/pppppppppp/10/10/10/10/PPPPPPPPPP/RNBQCKABNR w KQkq - 0 1";
@@ -1969,7 +1969,7 @@ namespace {
     Variant* janus_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PNBRQ............J...Kpnbrq............j...k";
@@ -1991,7 +1991,7 @@ namespace {
     Variant* modern_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PNBRQ..M.............Kpnbrq..m.............k";
@@ -2017,7 +2017,7 @@ namespace {
     Variant* chancellor_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PNBRQ...........CKpnbrq...........ck";
@@ -2043,7 +2043,7 @@ namespace {
     Variant* embassy_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = capablanca_variant<VariantFiles, VariantRanks>()->init();
             v->castlingKingsideFile = FILE_H;
@@ -2060,7 +2060,7 @@ namespace {
     Variant* centaur_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PNBRQ...............CKpnbrq...............ck";
@@ -2082,7 +2082,7 @@ namespace {
     Variant* gustav3_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PNBRQ.............AKpnbrq.............ak";
@@ -2104,7 +2104,7 @@ namespace {
     Variant* jesonmor_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->maxRank = RANK_9;
@@ -2131,7 +2131,7 @@ namespace {
     Variant* courier_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->maxRank = RANK_8;
@@ -2158,7 +2158,7 @@ namespace {
     Variant* grand_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->variantTemplate = "grand";
@@ -2193,7 +2193,7 @@ namespace {
     Variant* opulent_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = grand_variant<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PNBRQ..AC....W.......LKpnbrq..ac....w.......lk";
@@ -2219,7 +2219,7 @@ namespace {
     Variant* tencubed_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PNBRQ.CAM...........WKpnbrq.cam...........wk";
@@ -2247,7 +2247,7 @@ namespace {
     Variant* omicron_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PNBRQ..C.W...........Kpnbrq..c.w...........k";
@@ -2274,7 +2274,7 @@ namespace {
     Variant* troitzky_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v =  chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->maxRank = RANK_10;
@@ -2294,7 +2294,7 @@ namespace {
     Variant* wolf_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->maxRank = RANK_10;
@@ -2327,7 +2327,7 @@ namespace {
     Variant* shako_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PNBRQ.E....C.........Kpnbrq.e....c.........k";
@@ -2357,7 +2357,7 @@ namespace {
     Variant* clobber10_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = clobber_variant<VariantFiles, VariantRanks>()->init();
             v->maxRank = RANK_10;
@@ -2374,7 +2374,7 @@ namespace {
     Variant* flipello10_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = flipello_variant<VariantFiles, VariantRanks>()->init();
             v->maxRank = RANK_10;
@@ -2390,7 +2390,7 @@ namespace {
     Variant* amazons_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks && IsAllVars)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = chess_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "....Q.....................q.................";
@@ -2411,7 +2411,7 @@ namespace {
     Variant* xiangqi_variant_base() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = minixiangqi_variant<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PN.R.AB..K.C..........pn.r.ab..k.c..........";
@@ -2434,7 +2434,7 @@ namespace {
     Variant* xiangqi_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = xiangqi_variant_base<VariantFiles, VariantRanks>()->init();
             v->chasingRule = AXF_CHASING;
@@ -2448,7 +2448,7 @@ namespace {
     Variant* manchu_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = xiangqi_variant_base<VariantFiles, VariantRanks>()->init();
             v->pieceToCharTable = "PN.R.AB..K.C....M.....pn.r.ab..k.c..........";
@@ -2463,7 +2463,7 @@ namespace {
     Variant* supply_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = xiangqi_variant_base<VariantFiles, VariantRanks>()->init();
             v->variantTemplate = "bughouse";
@@ -2489,7 +2489,7 @@ namespace {
     Variant* janggi_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = xiangqi_variant_base<VariantFiles, VariantRanks>()->init();
             v->variantTemplate = "janggi";
@@ -2520,7 +2520,7 @@ namespace {
     Variant* janggi_traditional_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = janggi_variant<VariantFiles, VariantRanks>()->init();
             v->bikjangRule = true;
@@ -2535,7 +2535,7 @@ namespace {
     Variant* janggi_modern_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = janggi_variant<VariantFiles, VariantRanks>()->init();
             v->bikjangRule = false;
@@ -2553,7 +2553,7 @@ namespace {
     Variant* janggi_casual_variant() {
         Variant* v = nullptr;
         if constexpr (BOARD_FILES >= VariantFiles && BOARD_RANKS >= VariantRanks)
-        if (FILE_NB >= VariantFiles)
+        if (FILE_NB >= VariantFiles && RANK_NB >= VariantRanks)
         {
             v = janggi_variant<VariantFiles, VariantRanks>()->init();
             v->bikjangRule = false;
@@ -3521,7 +3521,7 @@ Variant* Variant::conclude() {
 /// VariantMap::parse_istream reads variants from an INI-style configuration input stream.
 
 template <bool DoCheck>
-void VariantMap::parse_istream(std::istream& file) {
+void VariantMap::parse_istream(std::istream& file, bool allowMissingTemplates) {
     std::string variant, variant_template, key, value, input;
     while (file.peek() != '[' && std::getline(file, input)) {}
 
@@ -3558,7 +3558,10 @@ void VariantMap::parse_istream(std::istream& file) {
         if (variants.find(variant) != variants.end())
             std::cerr << "Variant '" << variant << "' already exists." << std::endl;
         else if (!variant_template.empty() && variants.find(variant_template) == variants.end())
-            std::cerr << "Variant template '" << variant_template << "' does not exist." << std::endl;
+        {
+            if (!allowMissingTemplates)
+                std::cerr << "Variant template '" << variant_template << "' does not exist." << std::endl;
+        }
         else
         {
             if (DoCheck)
