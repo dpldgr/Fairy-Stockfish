@@ -17,7 +17,7 @@ def geometry_section(files, ranks):
         rows = [f'{empty}r', *[str(files)] * (ranks - 2), f'R{empty}']
     return (
         f'[geometry-{files}x{ranks}:chess]\nmaxFile = {files}\nmaxRank = {ranks}\n'
-        f'king = -\ncastling = false\nstartFen = {"/".join(rows)} w - - 0 1\n'
+        f'king = -\npieceToCharTable = -\ncastling = false\nstartFen = {"/".join(rows)} w - - 0 1\n'
     )
 
 
