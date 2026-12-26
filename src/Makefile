@@ -857,6 +857,7 @@ else
 	@echo "make build ARCH=x86-64 COMP=gcc largeboards=yes"
 	@echo "make dll_decompressor ARCH=x86-64-bmi2 board_files=9 board_ranks=14 piece_slots=64"
 	@echo "make dll_decompressor COMP=mingw ARCH=x86-64-bmi2 bitboard_size=128 piece_slots=64"
+	@echo "make dll_templated COMP=mingw ARCH=x86-64-bmi2"
 	@echo "bitboard_size=64: 8x8 layout, 64 or 128 piece slots"
 	@echo "bitboard_size=128/192/256: up to 16 files and ranks within the cell capacity"
 	@echo "Piece slots: 64 or 128 for all profiles, 192 and 256 where capacity permits"
@@ -906,7 +907,7 @@ install:
 # clean all
 clean: objclean profileclean
 	@rm -rf .dll-decompressor
-	@rm -f libbinz_replay.so libbinz_replay.dylib libbinz_replay.dll fsf-bb*-*.so fsf-bb*-*.dylib fsf-bb*-*.dll
+	@rm -f libbinz_replay.so libbinz_replay.dylib libbinz_replay.dll fsf-replay.so fsf-replay.dylib fsf-replay.dll fsf-bb*-*.so fsf-bb*-*.dylib fsf-bb*-*.dll
 	@rm -f .depend .build-config .build-config.tmp *~ core
 
 # evaluation network (nnue)
@@ -1052,10 +1053,13 @@ $(OBJS): .build-config
 
 # The library has its own objects so PIC, visibility and board flags cannot mix
 # with an executable build. It uses the same engine sources and compiler options.
-DLL_BUILD_DIR = .dll-decompressor$(if $(bitboard_size),/bb$(bitboard_size)-$(effective_piece_slots))
+DLL_BUILD_DIR = .dll-decompressor$(if $(replay_namespace),/bundle)$(if $(bitboard_size),/bb$(bitboard_size)-$(effective_piece_slots))
 DLL_SRCS = $(filter-out main.cpp,$(SRCS)) fsf_replay.cpp
 DLL_OBJS = $(addprefix $(DLL_BUILD_DIR)/,$(DLL_SRCS:.cpp=.o))
 DLL_CXXFLAGS = $(CXXFLAGS) -DNNUE_EMBEDDING_OFF -fvisibility=hidden -fvisibility-inlines-hidden
+ifneq ($(replay_namespace),)
+DLL_CXXFLAGS += -DStockfish=$(replay_namespace) -DFSF_REPLAY_BACKEND
+endif
 DLL_LINK = -shared
 DLL_SUFFIX = .so
 ifeq ($(comp),mingw)
@@ -1087,6 +1091,28 @@ $(DLL_NAME): $(DLL_OBJS)
 	+$(CXX) $(DLL_LINK) -o $@ $(DLL_OBJS) $(LDFLAGS)
 
 -include $(DLL_OBJS:.o=.d)
+
+# Link four isolated engine builds into a single decoder library.
+REPLAY_BUNDLE_DIR = .dll-decompressor/bundle
+REPLAY_BUNDLE_NAME = fsf-replay$(DLL_SUFFIX)
+REPLAY_BUNDLE_CAPACITIES = 64 128 192 256
+REPLAY_BUNDLE_TARGETS = $(addprefix replay_backend_,$(REPLAY_BUNDLE_CAPACITIES))
+REPLAY_BUNDLE_OBJS = $(foreach n,$(REPLAY_BUNDLE_CAPACITIES),$(addprefix $(REPLAY_BUNDLE_DIR)/bb$(n)-$(n)/,$(DLL_SRCS:.cpp=.o)))
+
+.PHONY: dll_templated replay_backend $(REPLAY_BUNDLE_TARGETS)
+
+dll_templated: $(REPLAY_BUNDLE_TARGETS) $(REPLAY_BUNDLE_DIR)/dispatcher.o
+	+$(CXX) $(DLL_LINK) -o $(REPLAY_BUNDLE_NAME) $(REPLAY_BUNDLE_DIR)/dispatcher.o $(REPLAY_BUNDLE_OBJS) $(LDFLAGS)
+
+$(REPLAY_BUNDLE_TARGETS):
+	+$(MAKE) replay_backend bitboard_size=$(@:replay_backend_%=%) piece_slots=$(@:replay_backend_%=%) replay_namespace=StockfishReplay$(@:replay_backend_%=%)
+
+replay_backend: $(DLL_OBJS)
+
+$(REPLAY_BUNDLE_DIR)/dispatcher.o: fsf_replay_bundle.cpp binz_replay_api.h $(DLL_BUILD_DIR)/.build-config
+	@mkdir -p $(@D)
+	$(CXX) $(CPPFLAGS) $(DLL_CXXFLAGS) -c $< -o $@
+
 
 clang-profile-make:
 	$(MAKE) ARCH=$(ARCH) COMP=$(COMP) \
