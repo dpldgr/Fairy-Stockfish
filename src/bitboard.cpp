@@ -739,7 +739,7 @@ void Bitboards::init_pieces() {
 
 #ifdef FSF_VARIANT_STRIDE
 void Bitboards::set_board_geometry(int files, int ranks) {
-  assert(board_fits(files, ranks));
+  assert(files >= 8 && ranks >= 8 && board_fits(files, ranks));
   FILE_NB = files;
   FILE_MAX = File(files - 1);
   RANK_NB = ranks;

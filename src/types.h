@@ -888,7 +888,7 @@ inline int RANK_NB = 8;
 inline Rank RANK_MAX = RANK_8;
 
 constexpr bool board_fits(int files, int ranks) {
-  return files >= 8 && ranks >= 8 && files <= BOARD_FILES && ranks <= BOARD_RANKS
+  return files >= 1 && ranks >= 1 && files <= BOARD_FILES && ranks <= BOARD_RANKS
       && files * ranks <= SQUARE_NB;
 }
 #endif

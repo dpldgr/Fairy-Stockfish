@@ -87,6 +87,12 @@ using Geometry = std::pair<int, int>;
 struct VariantGeometry {
     Geometry board;
     Geometry containingBoard;
+
+    Geometry padded_board() const {
+        // Directions and built-in templates require at least eight files and
+        // ranks internally. The variant's board mask controls playable squares.
+        return {std::max(8, board.first), std::max(8, board.second)};
+    }
 };
 
 std::map<string, VariantGeometry> variant_geometries;
@@ -114,7 +120,7 @@ void load_geometry(Geometry geometry) {
 
 void index_variant_geometries() {
     variant_geometries.clear();
-    // Every supported rectangle fits in one of these maximum-height boards.
+    // Every supported rectangle, padded to at least 8x8, fits in one of these boards.
     // Build only the rules here. The attack tables are built for the selected geometry.
     for (int files = 8; files <= BOARD_FILES; ++files)
     {
@@ -133,7 +139,7 @@ bool select_geometry(const string& name) {
     const auto found = variant_geometries.find(name);
     if (found == variant_geometries.end())
         return false;
-    active_geometry = found->second.board;
+    active_geometry = found->second.padded_board();
     load_geometry(active_geometry);
     if (variants.find(name) == variants.end())
     {
@@ -216,7 +222,7 @@ void on_variant_set(const Option &o) {
         const string name = o;
         const auto& target = variant_geometries.at(name);
         stop_for_geometry_change();
-        if (target.board != active_geometry || variants.find(name) == variants.end())
+        if (target.padded_board() != active_geometry || variants.find(name) == variants.end())
         {
             select_geometry(name);
             finish_geometry_change();

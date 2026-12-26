@@ -837,7 +837,7 @@ else
 	@echo "make build ARCH=x86-64 COMP=gcc largeboards=yes"
 	@echo "make dll_decompressor ARCH=x86-64-bmi2 board_files=9 board_ranks=14 piece_slots=64"
 	@echo "make build ARCH=x86-64-bmi2 variant_stride=yes nnue=no"
-	@echo "Runtime geometry: both dimensions at least 8 and at most 128 cells total."
+	@echo "Runtime geometry: 1 to 16 files and ranks, at most 128 cells total."
 	@echo "make build ARCH=x86-64 board_files=16 board_ranks=8"
 	@echo "make build ARCH=x86-64 board_files=25 board_ranks=25 piece_slots=512 gating=no"
 	@echo "make build ARCH=x86-64 board_files=36 board_ranks=36 piece_slots=512 gating=no"

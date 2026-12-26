@@ -912,7 +912,7 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
     parse_attribute("maxRank", v->maxRank);
     parse_attribute("maxFile", v->maxFile);
 #ifdef FSF_VARIANT_STRIDE
-    if (v->maxFile > FILE_MAX || v->maxRank > RANK_MAX)
+    if (v->maxFile < FILE_A || v->maxFile > FILE_MAX || v->maxRank < RANK_1 || v->maxRank > RANK_MAX)
     {
         delete v;
         return nullptr;
