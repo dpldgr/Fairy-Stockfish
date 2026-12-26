@@ -91,6 +91,32 @@ See the [Fairy-Stockfish Wiki](https://github.com/fairy-stockfish/Fairy-Stockfis
 
 ## Configurable builds
 
+### Trainer replay DLLs
+
+Use `bitboard_size` with `piece_slots` to choose one of the following DLL profiles.
+
+| Bitboard capacity | Playable board | Piece slots |
+| --- | --- | --- |
+| 64 | Up to 8 files and 8 ranks | 64, 128 |
+| 128 | Up to 16 files and 16 ranks, 128 cells total | 64, 128 |
+| 192 | Up to 16 files and 16 ranks, 192 cells total | 64, 128, 192 |
+| 256 | Up to 16 files and 16 ranks, 256 cells total | 64, 128, 192, 256 |
+
+Build a Windows DLL from the repository root:
+
+```sh
+make -C src -j dll_decompressor COMP=mingw ARCH=x86-64-bmi2 bitboard_size=192 piece_slots=128
+```
+
+The output is `src/fsf-bb192-128.dll`. The 64-cell profile uses a fixed 8×8
+layout. The other profiles select the variant's geometry when the decoder
+opens it and pad each internal dimension to at least eight. The 128-cell
+profile requires hardware PEXT. The 192- and 256-cell profiles use ray attacks.
+
+The same options work with the `build` target for the engine. Add `all=yes`
+to include Duck and Amazons.
+
+
 Board dimensions are compile-time settings, with a maximum area of 384 cells.
 For example, a portable 19x19 executable with 128 total piece-type slots:
 

@@ -81,6 +81,7 @@ Magic* magics[] = {BishopMagics, RookMagicsH, RookMagicsV, CannonMagicsH, Cannon
 namespace {
 
 #ifdef FSF_VARIANT_STRIDE
+#ifndef BITBOARD_MULTIWORD
   std::vector<Bitboard> RookTableH;
   std::vector<Bitboard> RookTableV;
   std::vector<Bitboard> BishopTable;
@@ -95,6 +96,7 @@ namespace {
   std::vector<Bitboard> GrasshopperTableH;
   std::vector<Bitboard> GrasshopperTableV;
   std::vector<Bitboard> GrasshopperTableD;
+#endif
 #else
   constexpr int square_file(int s) { return s % BOARD_FILES; }
   constexpr int square_rank(int s) { return s / BOARD_FILES; }
@@ -228,7 +230,7 @@ namespace {
 
   enum MovementType { RIDER, HOPPER, LAME_LEAPER, HOPPER_RANGE };
 
-#ifdef FSF_VARIANT_STRIDE
+#if defined(FSF_VARIANT_STRIDE) && !defined(BITBOARD_MULTIWORD)
   template <MovementType MT>
   void init_magics(std::vector<Bitboard>& table, Magic magics[], const std::map<Direction, int>& directions);
 #else
@@ -938,7 +940,7 @@ namespace {
   // www.chessprogramming.org/Magic_Bitboards. In particular, here we use the so
   // called "fancy" approach.
 
-#ifdef FSF_VARIANT_STRIDE
+#if defined(FSF_VARIANT_STRIDE) && !defined(BITBOARD_MULTIWORD)
   template <MovementType MT>
   void init_magics(std::vector<Bitboard>& table, Magic magics[], const std::map<Direction, int>& directions) {
     std::array<size_t, SQUARE_NB> offsets;

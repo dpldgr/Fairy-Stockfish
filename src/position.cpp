@@ -459,7 +459,9 @@ void Position::init() {
                   count++;
              }
       }
-#ifdef BITBOARD_MULTIWORD
+#ifdef FSF_VARIANT_STRIDE
+  assert(count > 0);
+#elif defined(BITBOARD_MULTIWORD)
   assert(count > 9344);
 #elif defined(LARGEBOARDS)
   assert(count == 9344);

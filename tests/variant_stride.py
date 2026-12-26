@@ -23,10 +23,14 @@ def geometry_section(files, ranks):
 
 def check():
     fixtures = Path(__file__).resolve().parent / 'fixtures'
-    shapes = [(f, r) for f in range(1, 17) for r in range(1, 17) if f * r <= 128]
+    capacity = int(os.environ.get('BITBOARD_SIZE', '128'))
+    assert capacity in (128, 192, 256)
+    shapes = [(f, r) for f in range(1, 17) for r in range(1, 17) if f * r <= capacity]
     # Test boards sharing an internal layout together to avoid redundant initialization.
     shapes.sort(key=lambda size: tuple(max(8, axis) for axis in size))
-    invalid_shapes = [(0, 8), (8, 0), (17, 1), (1, 17), (9, 15), (16, 9)]
+    invalid_shapes = [(0, 8), (8, 0), (17, 1), (1, 17)]
+    if capacity < 256:
+        invalid_shapes.append((16, capacity // 16 + 1))
     small_builtins = {
         'ataxx', 'clobber', 'dobutsu', 'gardner', 'gorogoro', 'isolation',
         'isolation7x7', 'judkins', 'kyotoshogi', 'losalamos', 'micro', 'mini',

@@ -142,8 +142,11 @@
 namespace Stockfish {
 
 #ifdef FSF_VARIANT_STRIDE
-#if BOARD_SQUARES != 128 || !defined(USE_PEXT) || defined(PRECOMPUTED_MAGICS)
-#error "variant_stride=yes requires the 128-cell hardware PEXT build"
+#if BOARD_SQUARES != 128 && BOARD_SQUARES != 192 && BOARD_SQUARES != 256
+#error "Runtime geometry requires a 128-, 192-, or 256-cell build"
+#endif
+#if defined(PRECOMPUTED_MAGICS) || (BOARD_SQUARES == 128 && !defined(USE_PEXT))
+#error "Runtime geometry requires hardware PEXT at 128 cells and runtime attack tables"
 #endif
 #define GEOMETRY_CONSTEXPR inline
 #else
@@ -1160,13 +1163,13 @@ GEOMETRY_CONSTEXPR Square SQ(std::string_view s) {
   return f >= FILE_A && f <= FILE_MAX && r >= RANK_1 && r <= RANK_MAX ? SQ(File(f), Rank(r)) : *static_cast<volatile Square*>(nullptr);
 }
 
-constexpr File operator"" _file(const char* s, size_t n) {
+GEOMETRY_CONSTEXPR File operator"" _file(const char* s, size_t n) {
   int f = file_index_from_string(std::string_view(s, n));
 
   return f >= FILE_A && f <= FILE_MAX ? File(f) : *static_cast<volatile File*>(nullptr);
 }
 
-constexpr File operator"" _file(unsigned long long n) {
+GEOMETRY_CONSTEXPR File operator"" _file(unsigned long long n) {
   return n >= 1 && n <= unsigned(FILE_MAX + 1) ? File(n - 1) : *static_cast<volatile File*>(nullptr);
 }
 

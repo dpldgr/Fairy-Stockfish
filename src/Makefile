@@ -385,8 +385,28 @@ else ifneq ($(filter 16x16,$(requested_board_size)),)
 	override precomputedmagics = no
 endif
 
+ifneq ($(strip $(bitboard_size)),)
+ifneq ($(words $(bitboard_size)),1)
+$(error bitboard_size must be 64, 128, 192, or 256)
+endif
+ifeq ($(filter 64 128 192 256,$(bitboard_size)),)
+$(error bitboard_size must be 64, 128, 192, or 256)
+endif
+profile_slots = $(if $(filter 64 128,$(bitboard_size)),64 128,$(if $(filter 192,$(bitboard_size)),64 128 192,64 128 192 256))
+ifeq ($(filter $(effective_piece_slots),$(profile_slots)),)
+$(error piece_slots is unsupported for bitboard_size=$(bitboard_size))
+endif
+ifeq ($(bitboard_size),64)
+	override board_files = 8
+	override board_ranks = 8
+	override variant_stride = no
+else
+	override variant_stride = yes
+endif
+endif
+
 ifeq ($(variant_stride),yes)
-	CXXFLAGS += -DFSF_VARIANT_STRIDE -DBOARD_FILES=16 -DBOARD_RANKS=16 -DBOARD_SQUARES=128
+	CXXFLAGS += -DFSF_VARIANT_STRIDE -DBOARD_FILES=16 -DBOARD_RANKS=16 -DBOARD_SQUARES=$(or $(bitboard_size),128)
 	override precomputedmagics = no
 else
 	CXXFLAGS += -DBOARD_FILES=$(board_files) -DBOARD_RANKS=$(board_ranks)
@@ -836,8 +856,10 @@ else
 	@echo ""
 	@echo "make build ARCH=x86-64 COMP=gcc largeboards=yes"
 	@echo "make dll_decompressor ARCH=x86-64-bmi2 board_files=9 board_ranks=14 piece_slots=64"
-	@echo "make build ARCH=x86-64-bmi2 variant_stride=yes nnue=no"
-	@echo "Runtime geometry: 1 to 16 files and ranks, at most 128 cells total."
+	@echo "make dll_decompressor COMP=mingw ARCH=x86-64-bmi2 bitboard_size=128 piece_slots=64"
+	@echo "bitboard_size=64: 8x8 layout, 64 or 128 piece slots"
+	@echo "bitboard_size=128/192/256: up to 16 files and ranks within the cell capacity"
+	@echo "Piece slots: 64 or 128 for all profiles, 192 and 256 where capacity permits"
 	@echo "make build ARCH=x86-64 board_files=16 board_ranks=8"
 	@echo "make build ARCH=x86-64 board_files=25 board_ranks=25 piece_slots=512 gating=no"
 	@echo "make build ARCH=x86-64 board_files=36 board_ranks=36 piece_slots=512 gating=no"
@@ -884,7 +906,7 @@ install:
 # clean all
 clean: objclean profileclean
 	@rm -rf .dll-decompressor
-	@rm -f libbinz_replay.so libbinz_replay.dylib libbinz_replay.dll
+	@rm -f libbinz_replay.so libbinz_replay.dylib libbinz_replay.dll fsf-bb*-*.so fsf-bb*-*.dylib fsf-bb*-*.dll
 	@rm -f .depend .build-config .build-config.tmp *~ core
 
 # evaluation network (nnue)
@@ -1030,21 +1052,23 @@ $(OBJS): .build-config
 
 # The library has its own objects so PIC, visibility and board flags cannot mix
 # with an executable build. It uses the same engine sources and compiler options.
-DLL_BUILD_DIR = .dll-decompressor
+DLL_BUILD_DIR = .dll-decompressor$(if $(bitboard_size),/bb$(bitboard_size)-$(effective_piece_slots))
 DLL_SRCS = $(filter-out main.cpp,$(SRCS)) fsf_replay.cpp
 DLL_OBJS = $(addprefix $(DLL_BUILD_DIR)/,$(DLL_SRCS:.cpp=.o))
 DLL_CXXFLAGS = $(CXXFLAGS) -DNNUE_EMBEDDING_OFF -fvisibility=hidden -fvisibility-inlines-hidden
 DLL_LINK = -shared
-DLL_NAME = libbinz_replay.so
+DLL_SUFFIX = .so
 ifeq ($(comp),mingw)
-	DLL_NAME = libbinz_replay.dll
+	DLL_SUFFIX = .dll
 else
 	DLL_CXXFLAGS += -fPIC
 	ifeq ($(KERNEL),Darwin)
-		DLL_NAME = libbinz_replay.dylib
+		DLL_SUFFIX = .dylib
 		DLL_LINK = -dynamiclib
 	endif
 endif
+
+DLL_NAME = $(if $(bitboard_size),fsf-bb$(bitboard_size)-$(effective_piece_slots),libbinz_replay)$(DLL_SUFFIX)
 
 dll_decompressor: $(DLL_NAME)
 

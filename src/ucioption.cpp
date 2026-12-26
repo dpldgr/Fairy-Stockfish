@@ -124,7 +124,10 @@ void index_variant_geometries() {
     // Build only the rules here. The attack tables are built for the selected geometry.
     for (int files = 8; files <= BOARD_FILES; ++files)
     {
-        const Geometry geometry{files, BOARD_SQUARES / files};
+        const int ranks = std::min(BOARD_RANKS, BOARD_SQUARES / files);
+        if (files < BOARD_FILES && ranks == std::min(BOARD_RANKS, BOARD_SQUARES / (files + 1)))
+            continue;
+        const Geometry geometry{files, ranks};
         load_geometry(geometry);
         for (const auto& [name, rules] : variants)
         {
@@ -249,19 +252,36 @@ bool enable_variant_stride() {
     const string name = requested ? requested : "chess";
     if (!variant_geometries.count(name))
     {
-        std::cerr << "Unknown variant or unsupported 128-cell geometry: " << name << std::endl;
+        std::cerr << "Unknown variant or unsupported geometry: " << name << std::endl;
         return false;
     }
     Options["UCI_Variant"].set_default(name);
     return true;
 }
 
-bool prepare_replay_geometry(const string& name, string source) {
+bool prepare_replay_geometry(const string& name, string source, unsigned files, unsigned ranks) {
+    if (files > BOARD_FILES || ranks > BOARD_RANKS || !board_fits(int(files), int(ranks)))
+        return false;
+
     variant_sources.clear();
     if (!source.empty())
         variant_sources.push_back(std::move(source));
-    index_variant_geometries();
-    if (select_geometry(name) && !variants.find(name)->second->twoBoards)
+    // The trainer supplies the board dimensions. Only search containing
+    // layouts when a variant inherits a template larger than its own board.
+    load_geometry({std::max(8, int(files)), std::max(8, int(ranks))});
+    bool initialized = true;
+    if (variants.find(name) == variants.end())
+    {
+        index_variant_geometries();
+        initialized = select_geometry(name);
+    }
+    else
+        Bitboards::init();
+
+    const auto selected = variants.find(name);
+    if (initialized && selected != variants.end() && !selected->second->twoBoards
+        && unsigned(selected->second->maxFile + 1) == files
+        && unsigned(selected->second->maxRank + 1) == ranks)
         return true;
     variants.clear_all();
     pieceMap.clear_all();

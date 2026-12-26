@@ -45,3 +45,8 @@ src/*.txt
 # IDEs
 .vscode
 .idea
+
+# Capacity-profile replay libraries
+/src/fsf-bb*-*.dll
+/src/fsf-bb*-*.so
+/src/fsf-bb*-*.dylib

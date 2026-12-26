@@ -34,7 +34,7 @@ struct Engine {
     std::string config, variant;
     bool ready = false;
 
-    const Variant *get(const char *name, const char *path) {
+    const Variant *get(const char *name, const char *path, unsigned files, unsigned ranks) {
         if (!ready) {
             std::ifstream source;
             if (*path)
@@ -50,10 +50,12 @@ struct Engine {
             std::string rules;
             if (source.is_open())
                 rules.assign(std::istreambuf_iterator<char>(source), {});
-            if (!UCI::prepare_replay_geometry(name, std::move(rules)))
-                throw std::invalid_argument("FSF replay needs a supported single-board 128-cell variant");
+            if (!UCI::prepare_replay_geometry(name, std::move(rules), files, ranks))
+                throw std::invalid_argument("FSF replay needs a supported single-board variant for this geometry");
             UCI::init(Options);
 #else
+            (void)files;
+            (void)ranks;
             pieceMap.init();
             variants.init();
             UCI::init(Options);
@@ -193,7 +195,7 @@ REPLAY_EXPORT void *binz_replay_open(const char *name, const char *path, unsigne
                                     unsigned types, unsigned kings, char *error, std::size_t capacity) {
     try {
         const std::lock_guard lock(engine().mutex);
-        return new Replay(engine().get(name, path), files, ranks, types, kings);
+        return new Replay(engine().get(name, path, files, ranks), files, ranks, types, kings);
     } catch (const std::exception &e) {
         std::snprintf(error, capacity, "%s", e.what());
         return nullptr;

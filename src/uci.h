@@ -42,7 +42,7 @@ namespace UCI {
 void init_variant(const Variant* v);
 #ifdef FSF_VARIANT_STRIDE
 bool enable_variant_stride();
-bool prepare_replay_geometry(const std::string& name, std::string source);
+bool prepare_replay_geometry(const std::string& name, std::string source, unsigned files, unsigned ranks);
 unsigned stride_revision();
 void load_stride_variants(std::string text);
 #endif
