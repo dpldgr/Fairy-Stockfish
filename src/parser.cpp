@@ -911,6 +911,13 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
     bool maxRankOverridden = config.find("maxRank") != config.end();
     parse_attribute("maxRank", v->maxRank);
     parse_attribute("maxFile", v->maxFile);
+#ifdef FSF_VARIANT_STRIDE
+    if (v->maxFile > FILE_MAX || v->maxRank > RANK_MAX)
+    {
+        delete v;
+        return nullptr;
+    }
+#endif
     // A child inherits its parent's shuffle ranks unless it explicitly changes
     // the board height. Standalone variants start with the edge ranks.
     if (maxRankOverridden || !v->shuffleSquares[WHITE])

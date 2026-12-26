@@ -937,10 +937,10 @@ inline Bitboard Position::drop_region(Color c, PieceType pt) const {
           if (enclosing_drop() == REVERSI)
           {
               Bitboard theirs = pieces(~c);
-              b &=  shift<NORTH     >(theirs) | shift<SOUTH     >(theirs)
-                  | shift<NORTH_EAST>(theirs) | shift<SOUTH_WEST>(theirs)
-                  | shift<EAST      >(theirs) | shift<WEST      >(theirs)
-                  | shift<SOUTH_EAST>(theirs) | shift<NORTH_WEST>(theirs);
+              b &=  shift_step<1>(theirs) | shift_step<-1>(theirs)
+                  | shift_step<1, 1>(theirs) | shift_step<-1, -1>(theirs)
+                  | shift_step<0, 1>(theirs) | shift_step<0, -1>(theirs)
+                  | shift_step<-1, 1>(theirs) | shift_step<1, -1>(theirs);
               Bitboard b2 = b;
               while (b2)
               {
@@ -952,33 +952,33 @@ inline Bitboard Position::drop_region(Color c, PieceType pt) const {
           else if (enclosing_drop() == SNORT)
           {
               Bitboard theirs = pieces(~c);
-              b &=   ~(shift<NORTH     >(theirs) | shift<SOUTH     >(theirs)
-                  | shift<EAST      >(theirs) | shift<WEST      >(theirs));
+              b &=   ~(shift_step<1>(theirs) | shift_step<-1>(theirs)
+                  | shift_step<0, 1>(theirs) | shift_step<0, -1>(theirs));
           }
           else if (enclosing_drop() == ANYSIDE)
           {
               Bitboard occupied = pieces();
               b = 0ULL;
-              Bitboard candidates = (shift<WEST>(occupied) | file_bb(max_file())) & ~occupied;
+              Bitboard candidates = (shift_step<0, -1>(occupied) | file_bb(max_file())) & ~occupied;
 
               for (Rank r = RANK_1; r <= max_rank(); ++r) {
                   if (!(occupied & make_square(FILE_A, r))) {
                       b |= lsb(candidates & rank_bb(r));
                   }
               }
-              candidates = (shift<SOUTH>(occupied) | rank_bb(max_rank())) & ~occupied;
+              candidates = (shift_step<-1>(occupied) | rank_bb(max_rank())) & ~occupied;
               for (File f = FILE_A; f <= max_file(); ++f) {
                   if (!(occupied & make_square(f, RANK_1))) {
                       b |= lsb(candidates & file_bb(f));
                   }
               }
-              candidates = (shift<NORTH>(occupied) | rank_bb(RANK_1)) & ~occupied;
+              candidates = (shift_step<1>(occupied) | rank_bb(RANK_1)) & ~occupied;
               for (File f = FILE_A; f <= max_file(); ++f) {
                   if (!(occupied & make_square(f, max_rank()))) {
                       b |= lsb(candidates & file_bb(f));
                   }
               }
-              candidates = (shift<EAST>(occupied) | file_bb(FILE_A)) & ~occupied;
+              candidates = (shift_step<0, 1>(occupied) | file_bb(FILE_A)) & ~occupied;
               for (Rank r = RANK_1; r <= max_rank(); ++r) {
                   if (!(occupied & make_square(max_file(), r))) {
                       b |= lsb(candidates & rank_bb(r));
@@ -987,16 +987,16 @@ inline Bitboard Position::drop_region(Color c, PieceType pt) const {
           }
           else if (enclosing_drop() == TOP)
           {
-              b &= shift<NORTH>(pieces()) | Rank1BB;
+              b &= shift_step<1>(pieces()) | Rank1BB;
           }
           else
           {
               assert(enclosing_drop() == ATAXX);
               Bitboard ours = pieces(c);
-              b &=  shift<NORTH     >(ours) | shift<SOUTH     >(ours)
-                  | shift<NORTH_EAST>(ours) | shift<SOUTH_WEST>(ours)
-                  | shift<EAST      >(ours) | shift<WEST      >(ours)
-                  | shift<SOUTH_EAST>(ours) | shift<NORTH_WEST>(ours);
+              b &=  shift_step<1>(ours) | shift_step<-1>(ours)
+                  | shift_step<1, 1>(ours) | shift_step<-1, -1>(ours)
+                  | shift_step<0, 1>(ours) | shift_step<0, -1>(ours)
+                  | shift_step<-1, 1>(ours) | shift_step<1, -1>(ours);
           }
       }
   }

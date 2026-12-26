@@ -290,7 +290,7 @@ namespace {
                       if ((skipped || counted || interval) && p->error.empty())
                       {
                           uint8_t mask = 0;
-                          constexpr Direction compass[] = {NORTH, NORTH_EAST, EAST, SOUTH_EAST, SOUTH, SOUTH_WEST, WEST, NORTH_WEST};
+                          const Direction compass[] = {NORTH, NORTH_EAST, EAST, SOUTH_EAST, SOUTH, SOUTH_WEST, WEST, NORTH_WEST};
                           for (const auto& entry : skipDirections)
                               for (int d = 0; d < 8; ++d)
                                   if (entry.first == compass[d]) mask |= uint8_t(1 << d);
@@ -363,7 +363,7 @@ namespace {
               {
                   // A legacy hopper's broad pseudo-ray must not widen a
                   // bounded ordinary slider in the same compound definition.
-                  constexpr Direction compass[] = {NORTH, NORTH_EAST, EAST, SOUTH_EAST, SOUTH, SOUTH_WEST, WEST, NORTH_WEST};
+                  const Direction compass[] = {NORTH, NORTH_EAST, EAST, SOUTH_EAST, SOUTH, SOUTH_WEST, WEST, NORTH_WEST};
                   for (const auto& entry : p->hopper[first][mode])
                       for (int d = 0; d < 8; ++d)
                           if (entry.first == compass[d])
@@ -408,7 +408,7 @@ bool range_jump_directions(const std::string& betza, uint8_t& directions) {
       || betza.find_first_not_of("RBQfbrlvs") != std::string::npos)
       return false;
   const PieceInfo* p = from_betza(betza, "rangeJump");
-  constexpr Direction compass[] = {NORTH, NORTH_EAST, EAST, SOUTH_EAST, SOUTH, SOUTH_WEST, WEST, NORTH_WEST};
+  const Direction compass[] = {NORTH, NORTH_EAST, EAST, SOUTH_EAST, SOUTH, SOUTH_WEST, WEST, NORTH_WEST};
   directions = 0;
   for (const auto& entry : p->slider[0][MODALITY_CAPTURE])
       for (int d = 0; d < 8; ++d)

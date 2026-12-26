@@ -388,8 +388,12 @@ namespace {
             variants.parse_istream<true>(ss);
         else
         {
+#ifdef FSF_VARIANT_STRIDE
+            UCI::load_stride_variants(ss.str());
+#else
             variants.parse_istream<false>(ss);
             Options["UCI_Variant"].set_combo(variants.get_keys());
+#endif
         }
     }
     else
@@ -439,6 +443,7 @@ void UCI::loop(int argc, char* argv[]) {
       cmd = "";
       argc = 1;
   }
+#ifndef FSF_VARIANT_STRIDE
   else if (argc == 1 || !(std::strcmp(argv[1], "load") == 0))
   {
       // Check environment for variants.ini file
@@ -446,8 +451,13 @@ void UCI::loop(int argc, char* argv[]) {
       if (envVariantPath != NULL)
           Options["VariantPath"] = std::string(envVariantPath);
   }
+#endif
 
   do {
+#ifdef FSF_VARIANT_STRIDE
+      const auto previousGeometry = stride_revision();
+      const string previousVariant = Options["UCI_Variant"];
+#endif
       if (argc == 1 && !getline(cin, cmd)) // Block here waiting for input or EOF
           cmd = "quit";
 
@@ -492,6 +502,10 @@ void UCI::loop(int argc, char* argv[]) {
                                          : CurrentProtocol == UCCI || CurrentProtocol == UCI_CYCLONE ? "minixiangqi"
 #endif
                                                            : "chess");
+#ifdef FSF_VARIANT_STRIDE
+          if (const char* variant = std::getenv("FSF_STRIDE_TEST_VARIANT"))
+              defaultVariant = variant;
+#endif
           Options["UCI_Variant"].set_default(defaultVariant);
           std::istringstream ss("startpos");
           position(pos, ss, states, &rootRepetition);
@@ -601,6 +615,15 @@ void UCI::loop(int argc, char* argv[]) {
       else if (!token.empty() && token[0] != '#')
           sync_cout << "Unknown command: " << cmd << sync_endl;
 
+#ifdef FSF_VARIANT_STRIDE
+      if ((token == "setoption" || token == "load")
+          && (previousGeometry != stride_revision() || previousVariant != string(Options["UCI_Variant"])))
+      {
+          banmoves.clear();
+          std::istringstream start("startpos");
+          position(pos, start, states, &rootRepetition);
+      }
+#endif
   } while (token != "quit" && argc == 1); // Command line args are one-shot
 }
 

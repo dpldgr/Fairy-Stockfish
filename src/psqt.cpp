@@ -71,7 +71,7 @@ auto constexpr S = make_score;
 
 // 'Bonus' contains Piece-Square parameters.
 // Scores are explicit for files A to D, implicitly mirrored for E to H.
-constexpr Score Bonus[PIECE_TYPE_NB][RANK_NB][int(FILE_NB) / 2] = {
+constexpr Score Bonus[PIECE_TYPE_NB][RANK_NB][int(BOARD_FILES) / 2] = {
   { },
   { },
   { // Knight
@@ -116,7 +116,7 @@ constexpr Score Bonus[PIECE_TYPE_NB][RANK_NB][int(FILE_NB) / 2] = {
   }
 };
 
-constexpr Score KingBonus[RANK_NB][int(FILE_NB) / 2] = {
+constexpr Score KingBonus[RANK_NB][int(BOARD_FILES) / 2] = {
    { S(271,  1), S(327, 45), S(271, 85), S(198, 76) },
    { S(278, 53), S(303,100), S(234,133), S(179,135) },
    { S(195, 88), S(258,130), S(169,169), S(120,175) },
@@ -127,7 +127,7 @@ constexpr Score KingBonus[RANK_NB][int(FILE_NB) / 2] = {
    { S( 59, 11), S( 89, 59), S( 45, 73), S( -1, 78) }
 };
 
-constexpr Score PBonus[RANK_NB][FILE_NB] =
+constexpr Score PBonus[RANK_NB][BOARD_FILES] =
   { // Pawn (asymmetric distribution)
    { },
    { S(  2, -8), S(  4, -6), S( 11,  9), S( 18,  5), S( 16, 16), S( 21,  6), S(  9, -6), S( -3,-18) },
@@ -153,7 +153,7 @@ int slider_fraction(std::map<Direction, int> slider) {
 // distances. Keep legacy maps/estimates unchanged when no interval is present.
 std::map<Direction, int> material_sliders(const PieceInfo* pi, MoveModality mode) {
     auto sliders = pi->slider[0][mode];
-    constexpr Direction compass[] = {NORTH, NORTH_EAST, EAST, SOUTH_EAST, SOUTH, SOUTH_WEST, WEST, NORTH_WEST};
+    const Direction compass[] = {NORTH, NORTH_EAST, EAST, SOUTH_EAST, SOUTH, SOUTH_WEST, WEST, NORTH_WEST};
     uint8_t directions = 0;
     for (const auto& term : pi->intervals[0][mode]) directions |= term.directions;
     for (int d = 0; d < 8; ++d)

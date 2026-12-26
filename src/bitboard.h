@@ -36,6 +36,9 @@ bool probe(Square wksq, Square wpsq, Square bksq, Color us);
 namespace Bitboards {
 
 void init_pieces();
+#ifdef FSF_VARIANT_STRIDE
+void set_file_stride(int files);
+#endif
 void init();
 std::string pretty(Bitboard b);
 
@@ -53,14 +56,14 @@ constexpr Bitboard make_board_mask(int files, int ranks) {
   return b;
 }
 
-constexpr Bitboard make_file_mask(int file) {
+GEOMETRY_CONSTEXPR Bitboard make_file_mask(int file) {
   Bitboard b = 0;
   for (int r = 0; r < RANK_NB; ++r)
       b = b | square_bit(r * FILE_NB + file);
   return b;
 }
 
-constexpr Bitboard make_dark_squares() {
+GEOMETRY_CONSTEXPR Bitboard make_dark_squares() {
   Bitboard b = 0;
   for (int r = 0; r < RANK_NB; ++r)
       for (int f = 0; f < FILE_NB; ++f)
@@ -69,56 +72,62 @@ constexpr Bitboard make_dark_squares() {
   return b;
 }
 
-constexpr Bitboard AllSquares = make_board_mask(FILE_NB, RANK_NB);
-constexpr Bitboard DarkSquares = make_dark_squares();
 
-constexpr Bitboard FileABB = make_file_mask(FILE_A);
-constexpr Bitboard FileBBB = make_file_mask(FILE_B);
-constexpr Bitboard FileCBB = make_file_mask(FILE_C);
-constexpr Bitboard FileDBB = make_file_mask(FILE_D);
-constexpr Bitboard FileEBB = make_file_mask(FILE_E);
-constexpr Bitboard FileFBB = make_file_mask(FILE_F);
-constexpr Bitboard FileGBB = make_file_mask(FILE_G);
-constexpr Bitboard FileHBB = make_file_mask(FILE_H);
-constexpr Bitboard FileIBB = make_file_mask(FILE_I);
-constexpr Bitboard FileJBB = make_file_mask(FILE_J);
-constexpr Bitboard FileKBB = make_file_mask(FILE_K);
-constexpr Bitboard FileLBB = make_file_mask(FILE_L);
-constexpr Bitboard FileMBB = make_file_mask(FILE_M);
-constexpr Bitboard FileNBB = make_file_mask(FILE_N);
-constexpr Bitboard FileOBB = make_file_mask(FILE_O);
-constexpr Bitboard FilePBB = make_file_mask(FILE_P);
-
-constexpr Bitboard make_rank_mask(int rank) {
+GEOMETRY_CONSTEXPR Bitboard make_rank_mask(int rank) {
   Bitboard b = 0;
   for (int f = 0; f < FILE_NB; ++f)
       b = b | square_bit(rank * FILE_NB + f);
   return b;
 }
 
-constexpr Bitboard Rank1BB = make_rank_mask(RANK_1);
-constexpr Bitboard Rank2BB = make_rank_mask(RANK_2);
-constexpr Bitboard Rank3BB = make_rank_mask(RANK_3);
-constexpr Bitboard Rank4BB = make_rank_mask(RANK_4);
-constexpr Bitboard Rank5BB = make_rank_mask(RANK_5);
-constexpr Bitboard Rank6BB = make_rank_mask(RANK_6);
-constexpr Bitboard Rank7BB = make_rank_mask(RANK_7);
-constexpr Bitboard Rank8BB = make_rank_mask(RANK_8);
-constexpr Bitboard Rank9BB = make_rank_mask(RANK_9);
-constexpr Bitboard Rank10BB = make_rank_mask(RANK_10);
-constexpr Bitboard Rank11BB = make_rank_mask(RANK_11);
-constexpr Bitboard Rank12BB = make_rank_mask(RANK_12);
-constexpr Bitboard Rank13BB = make_rank_mask(RANK_13);
-constexpr Bitboard Rank14BB = make_rank_mask(RANK_14);
-constexpr Bitboard Rank15BB = make_rank_mask(RANK_15);
-constexpr Bitboard Rank16BB = make_rank_mask(RANK_16);
+#define FSF_GEOMETRY_MASKS(X) \
+  X(AllSquares, make_board_mask(FILE_NB, RANK_NB)) \
+  X(DarkSquares, make_dark_squares()) \
+  X(FileABB, make_file_mask(FILE_A)) \
+  X(FileBBB, make_file_mask(FILE_B)) \
+  X(FileCBB, make_file_mask(FILE_C)) \
+  X(FileDBB, make_file_mask(FILE_D)) \
+  X(FileEBB, make_file_mask(FILE_E)) \
+  X(FileFBB, make_file_mask(FILE_F)) \
+  X(FileGBB, make_file_mask(FILE_G)) \
+  X(FileHBB, make_file_mask(FILE_H)) \
+  X(FileIBB, make_file_mask(FILE_I)) \
+  X(FileJBB, make_file_mask(FILE_J)) \
+  X(FileKBB, make_file_mask(FILE_K)) \
+  X(FileLBB, make_file_mask(FILE_L)) \
+  X(FileMBB, make_file_mask(FILE_M)) \
+  X(FileNBB, make_file_mask(FILE_N)) \
+  X(FileOBB, make_file_mask(FILE_O)) \
+  X(FilePBB, make_file_mask(FILE_P)) \
+  X(Rank1BB, make_rank_mask(RANK_1)) \
+  X(Rank2BB, make_rank_mask(RANK_2)) \
+  X(Rank3BB, make_rank_mask(RANK_3)) \
+  X(Rank4BB, make_rank_mask(RANK_4)) \
+  X(Rank5BB, make_rank_mask(RANK_5)) \
+  X(Rank6BB, make_rank_mask(RANK_6)) \
+  X(Rank7BB, make_rank_mask(RANK_7)) \
+  X(Rank8BB, make_rank_mask(RANK_8)) \
+  X(Rank9BB, make_rank_mask(RANK_9)) \
+  X(Rank10BB, make_rank_mask(RANK_10)) \
+  X(Rank11BB, make_rank_mask(RANK_11)) \
+  X(Rank12BB, make_rank_mask(RANK_12)) \
+  X(Rank13BB, make_rank_mask(RANK_13)) \
+  X(Rank14BB, make_rank_mask(RANK_14)) \
+  X(Rank15BB, make_rank_mask(RANK_15)) \
+  X(Rank16BB, make_rank_mask(RANK_16)) \
+  X(QueenSide, FileABB | FileBBB | FileCBB | FileDBB) \
+  X(CenterFiles, FileCBB | FileDBB | FileEBB | FileFBB) \
+  X(KingSide, FileEBB | FileFBB | FileGBB | FileHBB) \
+  X(Center, (FileDBB | FileEBB) & (Rank4BB | Rank5BB))
+#ifdef FSF_VARIANT_STRIDE
+#define FSF_MASK(name, expr) inline Bitboard name = expr;
+#else
+#define FSF_MASK(name, expr) constexpr Bitboard name = expr;
+#endif
+FSF_GEOMETRY_MASKS(FSF_MASK)
+#undef FSF_MASK
 
-constexpr Bitboard QueenSide   = FileABB | FileBBB | FileCBB | FileDBB;
-constexpr Bitboard CenterFiles = FileCBB | FileDBB | FileEBB | FileFBB;
-constexpr Bitboard KingSide    = FileEBB | FileFBB | FileGBB | FileHBB;
-constexpr Bitboard Center      = (FileDBB | FileEBB) & (Rank4BB | Rank5BB);
-
-constexpr Bitboard make_king_flank(File f) {
+GEOMETRY_CONSTEXPR Bitboard make_king_flank(File f) {
   return f == FILE_A ? QueenSide ^ FileDBB
        : f <= FILE_C ? QueenSide
        : f <= FILE_E ? CenterFiles
@@ -126,7 +135,12 @@ constexpr Bitboard make_king_flank(File f) {
                      : KingSide ^ FileEBB;
 }
 
-constexpr Bitboard KingFlank[16] = {
+#ifdef FSF_VARIANT_STRIDE
+inline
+#else
+constexpr
+#endif
+Bitboard KingFlank[16] = {
   make_king_flank(FILE_A), make_king_flank(FILE_B), make_king_flank(FILE_C), make_king_flank(FILE_D),
   make_king_flank(FILE_E), make_king_flank(FILE_F), make_king_flank(FILE_G), make_king_flank(FILE_H),
   make_king_flank(FILE_I), make_king_flank(FILE_J), make_king_flank(FILE_K), make_king_flank(FILE_L),
@@ -154,7 +168,7 @@ constexpr int lion_dog_legs(int path) { return path % 4 < 2 ? 3 : 2; }
 constexpr int lion_dog_shared_path(int direction, int kind) {
   return direction * 8 + (kind == 0 ? direction : (direction + 4) % 8);
 }
-extern Bitboard BoardSizeBB[FILE_NB][RANK_NB];
+extern Bitboard BoardSizeBB[BOARD_FILES][RANK_NB];
 extern RiderType AttackRiderTypes[PIECE_TYPE_NB];
 extern RiderType MoveRiderTypes[2][PIECE_TYPE_NB];
 
@@ -249,7 +263,7 @@ constexpr Bitboard invalid_bitboard_literal() {
 }
 
 
-constexpr Bitboard bb_literal_square(std::string_view token) {
+GEOMETRY_CONSTEXPR Bitboard bb_literal_square(std::string_view token) {
   size_t split = 0;
 
   while (split < token.size() && is_square_literal_file_char(token[split]))
@@ -263,19 +277,19 @@ constexpr Bitboard bb_literal_square(std::string_view token) {
        : invalid_bitboard_literal();
 }
 
-constexpr Bitboard bb_literal_file(std::string_view token) {
+GEOMETRY_CONSTEXPR Bitboard bb_literal_file(std::string_view token) {
   int f = file_index_from_string(token);
 
   return f >= FILE_A && f <= FILE_MAX ? make_file_mask(f) : invalid_bitboard_literal();
 }
 
-constexpr Bitboard bb_literal_rank(std::string_view token) {
+GEOMETRY_CONSTEXPR Bitboard bb_literal_rank(std::string_view token) {
   int r = rank_index_from_string(token);
 
   return r >= RANK_1 && r <= RANK_MAX ? make_rank_mask(r) : invalid_bitboard_literal();
 }
 
-constexpr Bitboard bb_literal_token(std::string_view token) {
+GEOMETRY_CONSTEXPR Bitboard bb_literal_token(std::string_view token) {
   return token.empty() ? invalid_bitboard_literal()
        : token == "*" ? AllSquares
        : token.back() == '*' ? bb_literal_file(token.substr(0, token.size() - 1))
@@ -283,7 +297,7 @@ constexpr Bitboard bb_literal_token(std::string_view token) {
        : bb_literal_square(token);
 }
 
-constexpr Bitboard bb_literal(std::string_view s) {
+GEOMETRY_CONSTEXPR Bitboard bb_literal(std::string_view s) {
   Bitboard b = 0;
   size_t pos = 0;
 
@@ -313,7 +327,7 @@ constexpr Bitboard bb_literal(std::string_view s) {
   return b;
 }
 
-constexpr Bitboard operator"" _bb(const char* s, size_t n) {
+GEOMETRY_CONSTEXPR Bitboard operator"" _bb(const char* s, size_t n) {
   return bb_literal(std::string_view(s, n));
 }
 
@@ -324,6 +338,7 @@ constexpr Bitboard make_bitboard(Square s, Squares... squares) {
   return (Bitboard(1) << s) | make_bitboard(squares...);
 }
 
+#ifndef FSF_VARIANT_STRIDE
 static_assert("a1"_bb == make_bitboard(SQ(FILE_A, RANK_1)), "bitboard literal failed for square a1");
 static_assert("a*"_bb == make_file_mask(FILE_A), "bitboard literal failed for file a");
 static_assert("*1"_bb == make_rank_mask(RANK_1), "bitboard literal failed for rank 1");
@@ -332,6 +347,8 @@ static_assert("* -*8"_bb == (AllSquares & ~make_rank_mask(RANK_8)), "bitboard li
 #if BOARD_FILES > 29 && BOARD_RANKS > 11
 static_assert("ad12"_bb == make_bitboard(SQ(FILE_AD, RANK_12)), "bitboard literal failed for square ad12");
 static_assert("ad* *12"_bb == (make_file_mask(FILE_AD) | make_rank_mask(RANK_12)), "bitboard literal failed for extended file/rank mask");
+#endif
+
 #endif
 
 inline Bitboard square_bb(Square s) {
@@ -374,47 +391,53 @@ inline Bitboard board_size_bb(File f, Rank r) {
   return BoardSizeBB[f][r];
 }
 
-constexpr bool opposite_colors(Square s1, Square s2) {
-  return (s1 + rank_of(s1) + s2 + rank_of(s2)) & 1;
+GEOMETRY_CONSTEXPR bool opposite_colors(Square s1, Square s2) {
+  return (file_of(s1) + rank_of(s1) + file_of(s2) + rank_of(s2)) & 1;
 }
 
 
 /// rank_bb() and file_bb() return a bitboard representing all the squares on
 /// the given file or rank.
 
-constexpr Bitboard rank_bb(Rank r) {
+GEOMETRY_CONSTEXPR Bitboard rank_bb(Rank r) {
   return Rank1BB << (FILE_NB * r);
 }
 
-constexpr Bitboard rank_bb(Square s) {
+GEOMETRY_CONSTEXPR Bitboard rank_bb(Square s) {
   return rank_bb(rank_of(s));
 }
 
-constexpr Bitboard file_bb(File f) {
+GEOMETRY_CONSTEXPR Bitboard file_bb(File f) {
   return FileABB << f;
 }
 
-constexpr Bitboard file_bb(Square s) {
+GEOMETRY_CONSTEXPR Bitboard file_bb(Square s) {
   return file_bb(file_of(s));
 }
 
 
 /// shift() moves a bitboard one or two steps as specified by the direction D
 
-template<Direction D>
-constexpr Bitboard shift(Bitboard b) {
-  return  D == NORTH      ?  b                       << NORTH      : D == SOUTH      ?  b             >> NORTH
-        : D == NORTH+NORTH?  b                       <<(2 * NORTH) : D == SOUTH+SOUTH?  b             >> (2 * NORTH)
-        : D == EAST       ? (b & ~file_bb(FILE_MAX)) << EAST       : D == WEST       ? (b & ~FileABB) >> EAST
-        : D == NORTH_EAST ? (b & ~file_bb(FILE_MAX)) << NORTH_EAST : D == NORTH_WEST ? (b & ~FileABB) << NORTH_WEST
-        : D == SOUTH_EAST ? (b & ~file_bb(FILE_MAX)) >> NORTH_WEST : D == SOUTH_WEST ? (b & ~FileABB) >> NORTH_EAST
-        : Bitboard(0);
+template<int Ranks, int Files = 0>
+GEOMETRY_CONSTEXPR Bitboard shift_step(Bitboard b) {
+  if constexpr (Files > 0)
+      b &= ~file_bb(FILE_MAX);
+  else if constexpr (Files < 0)
+      b &= ~FileABB;
+  if constexpr (Ranks > 0)
+      return b << (Ranks * FILE_NB + Files);
+  else if constexpr (Ranks < 0)
+      return b >> (-Ranks * FILE_NB - Files);
+  else if constexpr (Files > 0)
+      return b << Files;
+  else
+      return b >> -Files;
 }
 
 
 /// shift() moves a bitboard one step along direction D (mainly for pawns)
 
-constexpr Bitboard shift(Direction D, Bitboard b) {
+GEOMETRY_CONSTEXPR Bitboard shift(Direction D, Bitboard b) {
   return  D == NORTH      ?  b                       << NORTH      : D == SOUTH      ?  b             >> NORTH
         : D == NORTH+NORTH?  b                       <<(2 * NORTH) : D == SOUTH+SOUTH?  b             >> (2 * NORTH)
         : D == EAST       ? (b & ~file_bb(FILE_MAX)) << EAST       : D == WEST       ? (b & ~FileABB) >> EAST
@@ -428,9 +451,9 @@ constexpr Bitboard shift(Direction D, Bitboard b) {
 /// from the squares in the given bitboard.
 
 template<Color C>
-constexpr Bitboard pawn_attacks_bb(Bitboard b) {
-  return C == WHITE ? shift<NORTH_WEST>(b) | shift<NORTH_EAST>(b)
-                    : shift<SOUTH_WEST>(b) | shift<SOUTH_EAST>(b);
+GEOMETRY_CONSTEXPR Bitboard pawn_attacks_bb(Bitboard b) {
+  return C == WHITE ? shift_step<1, -1>(b) | shift_step<1, 1>(b)
+                    : shift_step<-1, -1>(b) | shift_step<-1, 1>(b);
 }
 
 inline Bitboard pawn_attacks_bb(Color c, Square s) {
@@ -444,17 +467,17 @@ inline Bitboard pawn_attacks_bb(Color c, Square s) {
 /// given color from the squares in the given bitboard.
 
 template<Color C>
-constexpr Bitboard pawn_double_attacks_bb(Bitboard b) {
-  return C == WHITE ? shift<NORTH_WEST>(b) & shift<NORTH_EAST>(b)
-                    : shift<SOUTH_WEST>(b) & shift<SOUTH_EAST>(b);
+GEOMETRY_CONSTEXPR Bitboard pawn_double_attacks_bb(Bitboard b) {
+  return C == WHITE ? shift_step<1, -1>(b) & shift_step<1, 1>(b)
+                    : shift_step<-1, -1>(b) & shift_step<-1, 1>(b);
 }
 
 
 /// adjacent_files_bb() returns a bitboard representing all the squares on the
 /// adjacent files of a given square.
 
-constexpr Bitboard adjacent_files_bb(Square s) {
-  return shift<EAST>(file_bb(s)) | shift<WEST>(file_bb(s));
+GEOMETRY_CONSTEXPR Bitboard adjacent_files_bb(Square s) {
+  return shift_step<0, 1>(file_bb(s)) | shift_step<0, -1>(file_bb(s));
 }
 
 
@@ -501,12 +524,12 @@ inline Bitboard between_bb(Square s1, Square s2, PieceType pt) {
 /// front of the given one, from the point of view of the given color. For instance,
 /// forward_ranks_bb(BLACK, SQ(FILE_D, RANK_3)) will return the 16 squares on ranks 1 and 2.
 
-constexpr Bitboard forward_ranks_bb(Color c, Square s) {
+GEOMETRY_CONSTEXPR Bitboard forward_ranks_bb(Color c, Square s) {
   return c == WHITE ? (AllSquares ^ Rank1BB) << FILE_NB * relative_rank(WHITE, s, RANK_MAX)
                     : (AllSquares ^ rank_bb(RANK_MAX)) >> FILE_NB * relative_rank(BLACK, s, RANK_MAX);
 }
 
-constexpr Bitboard forward_ranks_bb(Color c, Rank r) {
+GEOMETRY_CONSTEXPR Bitboard forward_ranks_bb(Color c, Rank r) {
   return c == WHITE ? (AllSquares ^ Rank1BB) << FILE_NB * (r - RANK_1)
                     : (AllSquares ^ rank_bb(RANK_MAX)) >> FILE_NB * (RANK_MAX - r);
 }
@@ -524,7 +547,7 @@ inline Bitboard zone_bb(Color c, Rank r, Rank maxRank) {
 /// forward_file_bb() returns a bitboard representing all the squares along the
 /// line in front of the given one, from the point of view of the given color.
 
-constexpr Bitboard forward_file_bb(Color c, Square s) {
+GEOMETRY_CONSTEXPR Bitboard forward_file_bb(Color c, Square s) {
   return forward_ranks_bb(c, s) & file_bb(s);
 }
 
@@ -533,7 +556,7 @@ constexpr Bitboard forward_file_bb(Color c, Square s) {
 /// be attacked by a pawn of the given color when it moves along its file, starting
 /// from the given square.
 
-constexpr Bitboard pawn_attack_span(Color c, Square s) {
+GEOMETRY_CONSTEXPR Bitboard pawn_attack_span(Color c, Square s) {
   return forward_ranks_bb(c, s) & adjacent_files_bb(s);
 }
 
@@ -541,7 +564,7 @@ constexpr Bitboard pawn_attack_span(Color c, Square s) {
 /// passed_pawn_span() returns a bitboard which can be used to test if a pawn of
 /// the given color and on the given square is a passed pawn.
 
-constexpr Bitboard passed_pawn_span(Color c, Square s) {
+GEOMETRY_CONSTEXPR Bitboard passed_pawn_span(Color c, Square s) {
   return pawn_attack_span(c, s) | forward_file_bb(c, s);
 }
 

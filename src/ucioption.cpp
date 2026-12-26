@@ -21,6 +21,13 @@
 #include <ostream>
 #include <sstream>
 #include <iostream>
+#ifdef FSF_VARIANT_STRIDE
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include "endgame.h"
+#endif
 
 #include "evaluate.h"
 #include "misc.h"
@@ -68,9 +75,95 @@ void on_tb_path(const Option& o) { Tablebases::init(o); }
 void on_use_NNUE(const Option& ) { Eval::NNUE::init(); }
 void on_eval_file(const Option& ) { Eval::NNUE::init(); }
 
+#ifdef FSF_VARIANT_STRIDE
+namespace {
+
+// Geometry is process-wide in this experiment, just like the current piece
+// attack tables. Stop search before discarding any position's variant data.
+bool stride_enabled = false;
+unsigned geometry_revision = 0;
+std::map<string, int> variant_widths;
+std::vector<string> variant_sources;
+
+void stop_for_geometry_change() {
+    Threads.stop = true;
+    Threads.main()->wait_for_search_finished();
+}
+
+void rebuild_variant_geometry(int width) {
+    variants.clear_all();
+    pieceMap.clear_all();
+    Bitboards::set_file_stride(width);
+    pieceMap.init();
+    variants.init();
+    Bitboards::init();
+    for (const auto& source : variant_sources)
+    {
+        std::istringstream input(source);
+        variants.parse_istream<false>(input);
+    }
+
+    Position::init();
+    Endgames::maps.first.clear();
+    Endgames::maps.second.clear();
+    Endgames::init();
+    Search::clear();
+    ++geometry_revision;
+}
+
+void index_variant_widths() {
+    std::vector<string> names;
+    variant_widths.clear();
+    for (const auto& [name, rules] : variants)
+        if (rules->maxFile >= FILE_H)
+        {
+            variant_widths.emplace(name, rules->maxFile + 1);
+            names.push_back(name);
+        }
+    Options["UCI_Variant"].set_combo(std::move(names));
+}
+
+} // namespace
+
+void on_variant_set(const Option& o);
+
+unsigned stride_revision() { return geometry_revision; }
+
+void load_stride_variants(string text) {
+    variant_sources.push_back(std::move(text));
+    stop_for_geometry_change();
+    rebuild_variant_geometry(BOARD_FILES);
+    index_variant_widths();
+    on_variant_set(Options["UCI_Variant"]);
+}
+#endif
+
 void on_variant_path(const Option& o) {
     std::stringstream ss((std::string)o);
     std::string path;
+
+#ifdef FSF_VARIANT_STRIDE
+    if (stride_enabled)
+    {
+        string combined;
+        while (std::getline(ss, path, SepChar))
+        {
+            if (path.empty() || path == "<empty>")
+                continue;
+            std::ifstream file(path);
+            if (!file)
+            {
+                std::cerr << "Unable to open file " << path << std::endl;
+                continue;
+            }
+            combined.append(std::istreambuf_iterator<char>(file), {});
+            combined += '\n';
+        }
+        if (!combined.empty())
+            load_stride_variants(std::move(combined));
+        return;
+    }
+#endif
 
     while (std::getline(ss, path, SepChar))
         variants.parse<false>(path);
@@ -78,6 +171,27 @@ void on_variant_path(const Option& o) {
     Options["UCI_Variant"].set_combo(variants.get_keys());
 }
 void on_variant_set(const Option &o) {
+#ifdef FSF_VARIANT_STRIDE
+    if (stride_enabled)
+    {
+        const string name = o;
+        const auto target = variant_widths.find(name);
+        stop_for_geometry_change();
+        if (target != variant_widths.end() && FILE_NB != target->second)
+        {
+            rebuild_variant_geometry(target->second);
+            if (variants.find(name) == variants.end())
+            {
+                // A custom variant may inherit a template that is wider
+                // than the child can address in compact geometry.
+                rebuild_variant_geometry(BOARD_FILES);
+                sync_cout << "info string Cannot materialize " << name
+                          << " in compact geometry; using build stride" << sync_endl;
+            }
+        }
+        sync_cout << "info string " << name << " uses native file stride " << FILE_NB << sync_endl;
+    }
+#endif
     // Re-initialize NNUE
     Eval::NNUE::init();
 
@@ -85,6 +199,24 @@ void on_variant_set(const Option &o) {
     init_variant(v);
     PSQT::init(v);
 }
+#ifdef FSF_VARIANT_STRIDE
+bool enable_variant_stride() {
+    stride_enabled = true;
+    index_variant_widths();
+    if (const char* path = std::getenv("FAIRY_STOCKFISH_VARIANT_PATH"))
+        Options["VariantPath"] = string(path);
+    const char* requested = std::getenv("FSF_STRIDE_TEST_VARIANT");
+    const string name = requested ? requested : "chess";
+    if (!variant_widths.count(name))
+    {
+        std::cerr << "Unknown stride test variant or width below eight: " << name << std::endl;
+        return false;
+    }
+    Options["UCI_Variant"].set_default(name);
+    return true;
+}
+#endif
+
 void on_variant_change(const Option &o) {
     // Variant initialization
     on_variant_set(o);

@@ -40,6 +40,11 @@ namespace UCI {
 #endif
 
 void init_variant(const Variant* v);
+#ifdef FSF_VARIANT_STRIDE
+bool enable_variant_stride();
+unsigned stride_revision();
+void load_stride_variants(std::string text);
+#endif
 
 class Option;
 

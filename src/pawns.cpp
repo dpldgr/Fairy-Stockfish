@@ -51,7 +51,7 @@ namespace {
 
   // Strength of pawn shelter for our king by [distance from edge][rank].
   // RANK_1 = 0 is used for files where we have no pawn, or pawn is behind our king.
-  constexpr Value ShelterStrength[int(FILE_NB) / 2][RANK_NB] = {
+  constexpr Value ShelterStrength[BOARD_FILES / 2][RANK_NB] = {
     { V( -5), V( 82), V( 92), V( 54), V( 36), V( 22), V(  28) },
     { V(-44), V( 63), V( 33), V(-50), V(-30), V(-12), V( -62) },
     { V(-11), V( 77), V( 22), V( -6), V( 31), V(  8), V( -45) },
@@ -62,7 +62,7 @@ namespace {
   // RANK_1 = 0 is used for files where the enemy has no pawn, or their pawn
   // is behind our king. Note that UnblockedStorm[0][1-2] accommodate opponent pawn
   // on edge, likely blocked by our king.
-  constexpr Value UnblockedStorm[int(FILE_NB) / 2][RANK_NB] = {
+  constexpr Value UnblockedStorm[BOARD_FILES / 2][RANK_NB] = {
     { V( 87), V(-288), V(-168), V( 96), V( 47), V( 44), V( 46) },
     { V( 42), V( -25), V( 120), V( 45), V( 34), V( -9), V( 24) },
     { V( -8), V(  51), V( 167), V( 35), V( -4), V(-16), V(-12) },
@@ -93,8 +93,7 @@ namespace {
   Score evaluate(const Position& pos, Pawns::Entry* e) {
 
     constexpr Color     Them = ~Us;
-    constexpr Direction Up   = pawn_push(Us);
-    constexpr Direction Down = -Up;
+    const Direction Up   = pawn_push(Us);
 
     Bitboard neighbours, stoppers, support, phalanx, opposed;
     Bitboard lever, leverPush, blocked;
@@ -111,7 +110,7 @@ namespace {
     e->passedPawns[Us] = 0;
     e->kingSquares[Us] = SQ_NONE;
     e->pawnAttacks[Us] = e->pawnAttacksSpan[Us] = pawn_attacks_bb<Us>(ourPawns);
-    e->blockedCount += popcount(shift<Up>(ourPawns) & (theirPawns | doubleAttackThem));
+    e->blockedCount += popcount(shift_step<(Us == WHITE ? 1 : -1)>(ourPawns) & (theirPawns | doubleAttackThem));
 
     // Loop through all pawns of the current color and score each pawn
     while (b)
@@ -136,7 +135,7 @@ namespace {
         if (doubled)
         {
             // Additional doubled penalty if none of their pawns is fixed
-            if (!(ourPawns & shift<Down>(theirPawns | pawn_attacks_bb<Them>(theirPawns))))
+            if (!(ourPawns & shift_step<(Us == WHITE ? -1 : 1)>(theirPawns | pawn_attacks_bb<Them>(theirPawns))))
                 score -= DoubledEarly;
         }
 
@@ -159,7 +158,7 @@ namespace {
                 || (   !(stoppers ^ leverPush)
                     && popcount(phalanx) >= popcount(leverPush))
                 || (   stoppers == blocked && r >= RANK_5
-                    && (shift<Up>(support) & ~(theirPawns | doubleAttackThem)));
+                    && (shift_step<(Us == WHITE ? 1 : -1)>(support) & ~(theirPawns | doubleAttackThem)));
 
         passed &= !(forward_file_bb(Us, s) & ourPawns);
 

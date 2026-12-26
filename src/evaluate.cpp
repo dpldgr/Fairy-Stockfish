@@ -261,7 +261,7 @@ namespace {
 
   // BishopPawns[distance from edge] contains a file-dependent penalty for pawns on
   // squares of the same color as our bishop.
-  constexpr Score BishopPawns[int(FILE_NB) / 2] = {
+  constexpr Score BishopPawns[BOARD_FILES / 2] = {
     S(3, 8), S(3, 9), S(2, 8), S(3, 8)
   };
 
@@ -406,8 +406,6 @@ namespace {
   void Evaluation<T>::initialize() {
 
     constexpr Color     Them = ~Us;
-    constexpr Direction Up   = pawn_push(Us);
-    constexpr Direction Down = -Up;
     Bitboard LowRanks = rank_bb(relative_rank(Us, RANK_2, pos.max_rank())) | rank_bb(relative_rank(Us, RANK_3, pos.max_rank()));
 
     const Square ksq = pos.count<KING>(Us) ? pos.square<KING>(Us) : SQ_NONE;
@@ -415,7 +413,7 @@ namespace {
     Bitboard dblAttackByPawn = pawn_double_attacks_bb<Us>(active_pieces(Us, PAWN));
 
     // Find our pawns that are blocked or on the first two ranks
-    Bitboard b = pos.pieces(Us, PAWN) & (shift<Down>(pos.pieces()) | LowRanks);
+    Bitboard b = pos.pieces(Us, PAWN) & (shift_step<(Us == WHITE ? -1 : 1)>(pos.pieces()) | LowRanks);
 
     // Squares occupied by those pawns, by our king or queen, by blockers to attacks on our king
     // or controlled by enemy pawns are excluded from the mobility area.
@@ -423,15 +421,15 @@ namespace {
         mobilityArea[Us] = AllSquares;
     else
         mobilityArea[Us] = ~(b | pos.pieces(Us, KING, QUEEN) | pos.blockers_for_king(Us) | pawn_attacks(Them)
-                               | (pos.pieces(Us, SHOGI_PAWN) & shift<Down>(pos.pieces(Us)))
-                               | shift<Down>(pos.pieces(Them, SHOGI_PAWN, SOLDIER))
-                               | shift<EAST>(pos.promoted_soldiers(Them))
-                               | shift<WEST>(pos.promoted_soldiers(Them)));
+                               | (pos.pieces(Us, SHOGI_PAWN) & shift_step<(Us == WHITE ? -1 : 1)>(pos.pieces(Us)))
+                               | shift_step<(Us == WHITE ? -1 : 1)>(pos.pieces(Them, SHOGI_PAWN, SOLDIER))
+                               | shift_step<0, 1>(pos.promoted_soldiers(Them))
+                               | shift_step<0, -1>(pos.promoted_soldiers(Them)));
 
     // Initialize attackedBy[] for king and pawns
     attackedBy[Us][KING] = pos.count<KING>(Us) ? pos.attacks_from(Us, KING, ksq) : Bitboard(0);
     attackedBy[Us][PAWN] = pawn_attacks(Us);
-    attackedBy[Us][SHOGI_PAWN] = shift<Up>(active_pieces(Us, SHOGI_PAWN));
+    attackedBy[Us][SHOGI_PAWN] = shift_step<(Us == WHITE ? 1 : -1)>(active_pieces(Us, SHOGI_PAWN));
     attackedBy[Us][ALL_PIECES] = attackedBy[Us][KING] | attackedBy[Us][PAWN] | attackedBy[Us][SHOGI_PAWN];
     attackedBy2[Us]            =  (attackedBy[Us][KING] & attackedBy[Us][PAWN])
                                 | (attackedBy[Us][KING] & attackedBy[Us][SHOGI_PAWN])
@@ -448,7 +446,7 @@ namespace {
         kingRing[Us] = attacks_bb<KING>(s) | s;
     }
 
-    kingAttackersCount[Them] = popcount(kingRing[Us] & (pawn_attacks(Them) | shift<Down>(active_pieces(Them, SHOGI_PAWN))));
+    kingAttackersCount[Them] = popcount(kingRing[Us] & (pawn_attacks(Them) | shift_step<(Us == WHITE ? -1 : 1)>(active_pieces(Them, SHOGI_PAWN))));
     kingAttacksCount[Them] = kingAttackersWeight[Them] = 0;
     kingAttackersCountInHand[Them] = kingAttackersWeightInHand[Them] = 0;
 
@@ -465,8 +463,7 @@ namespace {
   Score Evaluation<T>::pieces(PieceType Pt) {
 
     constexpr Color     Them = ~Us;
-    constexpr Direction Down = -pawn_push(Us);
-    constexpr Bitboard OutpostRanks = (Us == WHITE ? Rank4BB | Rank5BB | Rank6BB
+    const Bitboard OutpostRanks = (Us == WHITE ? Rank4BB | Rank5BB | Rank6BB
                                                    : Rank5BB | Rank4BB | Rank3BB);
     Bitboard b1 = active_pieces(Us, Pt);
     Bitboard b, bb;
@@ -552,7 +549,7 @@ namespace {
         {
             // Bonus if the piece is on an outpost square or can reach one
             // Bonus for knights (UncontestedOutpost) if few relevant targets
-            bb = OutpostRanks & (attackedBy[Us][PAWN] | shift<Down>(pos.pieces(PAWN)))
+            bb = OutpostRanks & (attackedBy[Us][PAWN] | shift_step<(Us == WHITE ? -1 : 1)>(pos.pieces(PAWN)))
                               & ~pe->pawn_attacks_span(Them);
             Bitboard targets = pos.pieces(Them) & ~pos.pieces(PAWN);
 
@@ -567,7 +564,7 @@ namespace {
                 score += ReachableOutpost;
 
             // Bonus for a knight or bishop shielded by pawn
-            if (shift<Down>(pos.pieces(PAWN)) & s)
+            if (shift_step<(Us == WHITE ? -1 : 1)>(pos.pieces(PAWN)) & s)
                 score += MinorBehindPawn;
 
             // Penalty if the piece is far from the king
@@ -579,7 +576,7 @@ namespace {
                 // Penalty according to the number of our pawns on the same color square as the
                 // bishop, bigger when the center files are blocked with pawns and smaller
                 // when the bishop is outside the pawn chain.
-                Bitboard blocked = pos.pieces(Us, PAWN) & shift<Down>(pos.pieces());
+                Bitboard blocked = pos.pieces(Us, PAWN) & shift_step<(Us == WHITE ? -1 : 1)>(pos.pieces());
 
                 score -= BishopPawns[edge_distance(file_of(s), pos.max_file())] * pos.pawns_on_same_color_squares(Us, s)
                                      * (!(attackedBy[Us][PAWN] & s) + popcount(blocked & CenterFiles));
@@ -616,7 +613,7 @@ namespace {
             {
                 // If our pawn on this file is blocked, increase penalty
                 if ( pos.pieces(Us, PAWN)
-                   & shift<Down>(pos.pieces())
+                   & shift_step<(Us == WHITE ? -1 : 1)>(pos.pieces())
                    & file_bb(s))
                 {
                     score -= RookOnClosedFile;
@@ -875,8 +872,7 @@ namespace {
   Score Evaluation<T>::threats() const {
 
     constexpr Color     Them     = ~Us;
-    constexpr Direction Up       = pawn_push(Us);
-    constexpr Bitboard  TRank3BB = (Us == WHITE ? Rank3BB : Rank6BB);
+    const Bitboard  TRank3BB = (Us == WHITE ? Rank3BB : Rank6BB);
 
     Bitboard b, weak, defended, nonPawnEnemies, stronglyProtected, safe;
     Score score = SCORE_ZERO;
@@ -985,14 +981,14 @@ namespace {
     score += ThreatBySafePawn * popcount(b);
 
     // Find squares where our pawns can push on the next move
-    b  = shift<Up>(active_pieces(Us, PAWN)) & ~pos.pieces();
-    b |= shift<Up>(b & TRank3BB) & ~pos.pieces();
+    b  = shift_step<(Us == WHITE ? 1 : -1)>(active_pieces(Us, PAWN)) & ~pos.pieces();
+    b |= shift_step<(Us == WHITE ? 1 : -1)>(b & TRank3BB) & ~pos.pieces();
 
     // Keep only the squares which are relatively safe
     b &= ~attackedBy[Them][PAWN] & safe;
 
     // Bonus for safe pawn threats on the next move
-    b = (pawn_attacks_bb<Us>(b) | shift<Up>(shift<Up>((active_pieces(Us, SHOGI_PAWN) | active_pieces(Us, SOLDIER))))) & nonPawnEnemies;
+    b = (pawn_attacks_bb<Us>(b) | shift_step<(Us == WHITE ? 1 : -1)>(shift_step<(Us == WHITE ? 1 : -1)>((active_pieces(Us, SHOGI_PAWN) | active_pieces(Us, SOLDIER))))) & nonPawnEnemies;
     score += ThreatByPawnPush * popcount(b);
 
     // Bonus for threats on the next moves against enemy queen
@@ -1028,8 +1024,7 @@ namespace {
   Score Evaluation<T>::passed() const {
 
     constexpr Color     Them = ~Us;
-    constexpr Direction Up   = pawn_push(Us);
-    constexpr Direction Down = -Up;
+    const Direction Up   = pawn_push(Us);
 
     auto king_proximity = [&](Color c, Square s) {
       return pos.extinction_value() == VALUE_MATE ? 0 : pos.count<KING>(c) ? std::min(distance(pos.square<KING>(c), s), 5) : 5;
@@ -1040,17 +1035,17 @@ namespace {
 
     b = pe->passed_pawns(Us);
 
-    blockedPassers = b & shift<Down>(pos.pieces(Them, PAWN));
+    blockedPassers = b & shift_step<(Us == WHITE ? -1 : 1)>(pos.pieces(Them, PAWN));
     if (blockedPassers)
     {
-        helpers =  shift<Up>(pos.pieces(Us, PAWN))
+        helpers =  shift_step<(Us == WHITE ? 1 : -1)>(pos.pieces(Us, PAWN))
                  & ~pos.pieces(Them)
                  & (~attackedBy2[Them] | attackedBy[Us][ALL_PIECES]);
 
         // Remove blocked candidate passers that don't have help to pass
         b &=  ~blockedPassers
-            | shift<WEST>(helpers)
-            | shift<EAST>(helpers);
+            | shift_step<0, -1>(helpers)
+            | shift_step<0, 1>(helpers);
     }
 
     while (b)
@@ -1174,8 +1169,7 @@ namespace {
         return SCORE_ZERO;
 
     constexpr Color Them     = ~Us;
-    constexpr Direction Down = -pawn_push(Us);
-    constexpr Bitboard SpaceMask =
+    const Bitboard SpaceMask =
       Us == WHITE ? CenterFiles & (Rank2BB | Rank3BB | Rank4BB)
                   : CenterFiles & (Rank7BB | Rank6BB | Rank5BB);
 
@@ -1186,8 +1180,8 @@ namespace {
 
     // Find all squares which are at most three squares behind some friendly pawn
     Bitboard behind = pos.pieces(Us, PAWN);
-    behind |= shift<Down>(behind);
-    behind |= shift<Down+Down>(behind);
+    behind |= shift_step<(Us == WHITE ? -1 : 1)>(behind);
+    behind |= shift_step<(Us == WHITE ? -2 : 2)>(behind);
 
     if (pawnsOnly)
     {
@@ -1217,7 +1211,6 @@ namespace {
   Score Evaluation<T>::variant() const {
 
     constexpr Color Them = ~Us;
-    constexpr Direction Down = pawn_push(Them);
 
     Score score = SCORE_ZERO;
 
@@ -1231,10 +1224,10 @@ namespace {
         Bitboard processed = 0;
         Bitboard blocked = pos.pieces(Us, PAWN) | attackedBy[Them][ALL_PIECES];
         Bitboard doubleBlocked =  attackedBy2[Them]
-                                | (pos.pieces(Us, PAWN) & (shift<Down>(pos.pieces()) | attackedBy[Them][ALL_PIECES]))
+                                | (pos.pieces(Us, PAWN) & (shift_step<(Us == WHITE ? -1 : 1)>(pos.pieces()) | attackedBy[Them][ALL_PIECES]))
                                 | (pos.pieces(Them) & pawn_attacks(Them))
                                 | (pawn_attacks_bb<Them>(active_pieces(Them, PAWN) & pawn_attacks(Them)));
-        Bitboard inaccessible = pos.pieces(Us, PAWN) & shift<Down>(pos.pieces(Them, PAWN));
+        Bitboard inaccessible = pos.pieces(Us, PAWN) & shift_step<(Us == WHITE ? -1 : 1)>(pos.pieces(Them, PAWN));
         // Traverse all paths of the CTF pieces to the CTF targets.
         // Put squares that are attacked or occupied on hold for one iteration.
         // This reflects that likely a move will be needed to block or capture the attack.
@@ -1296,7 +1289,7 @@ namespace {
                 int l = 0, m = 0, r = popcount(pos.pieces(Us, PAWN) & file_bb(FILE_A));
                 for (File f = FILE_A; f <= pos.max_file(); ++f)
                 {
-                    l = m; m = r; r = popcount(pos.pieces(Us, PAWN) & shift<EAST>(file_bb(f)));
+                    l = m; m = r; r = popcount(pos.pieces(Us, PAWN) & shift_step<0, 1>(file_bb(f)));
                     score -= make_score(80 - 10 * (edge_distance(f, pos.max_file()) % 2),
                                         80 - 15 * (edge_distance(f, pos.max_file()) % 2)) * m / (1 + l * r);
                 }
@@ -1613,7 +1606,7 @@ make_v:
 
   Value fix_FRC(const Position& pos) {
 
-    constexpr Bitboard Corners =  Bitboard(1ULL) << SQ(FILE_A, RANK_1) | Bitboard(1ULL) << SQ(FILE_H, RANK_1) | Bitboard(1ULL) << SQ(FILE_A, RANK_8) | Bitboard(1ULL) << SQ(FILE_H, RANK_8);
+    const Bitboard Corners =  Bitboard(1ULL) << SQ(FILE_A, RANK_1) | Bitboard(1ULL) << SQ(FILE_H, RANK_1) | Bitboard(1ULL) << SQ(FILE_A, RANK_8) | Bitboard(1ULL) << SQ(FILE_H, RANK_8);
 
     if (!(pos.pieces(BISHOP) & Corners))
         return VALUE_ZERO;

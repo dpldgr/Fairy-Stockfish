@@ -387,6 +387,10 @@ endif
 
 CXXFLAGS += -DBOARD_FILES=$(board_files) -DBOARD_RANKS=$(board_ranks)
 
+ifeq ($(variant_stride),yes)
+	CXXFLAGS += -DFSF_VARIANT_STRIDE
+endif
+
 # Use precomputed magics by default if pext is not available for non-8x8 boards.
 ifneq ($(filter-out 8x8 16x16,$(board_files)x$(board_ranks)),)
 	ifeq ($(precomputedmagics),yes)

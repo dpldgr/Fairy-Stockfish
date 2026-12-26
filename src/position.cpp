@@ -56,7 +56,7 @@ void random_permute(std::vector<T>& values, PRNG& rng) {
 namespace Zobrist {
 
   Key psq[PIECE_NB][SQUARE_NB];
-  Key enpassant[FILE_NB];
+  Key enpassant[BOARD_FILES];
   Key castling[CASTLING_RIGHT_NB];
   Key side, noPawns;
   Key inHand[PIECE_NB][SQUARE_NB];
@@ -3254,8 +3254,8 @@ bool Position::pseudo_legal(const Move m) const {
       {
           Bitboard validsquares = board_bb() &
                   ((FileABB | file_bb(max_file()) | Rank1BB | rank_bb(max_rank())) |
-                  ( shift<NORTH     >(wallsquares) | shift<SOUTH     >(wallsquares)
-                  | shift<EAST      >(wallsquares) | shift<WEST      >(wallsquares)));
+                  ( shift_step<1>(wallsquares) | shift_step<-1>(wallsquares)
+                  | shift_step<0, 1>(wallsquares) | shift_step<0, -1>(wallsquares)));
           if (!(validsquares & gating_square(m))) return false;
       };
   }
@@ -5262,7 +5262,7 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
   {
       Bitboard connectors = connectPieces;
       for (int i = 1; i < connect_nxn() && connectors; i++)
-          connectors &= shift<SOUTH>(connectors) & shift<EAST>(connectors) & shift<SOUTH_EAST>(connectors);
+          connectors &= shift_step<-1>(connectors) & shift_step<0, 1>(connectors) & shift_step<-1, 1>(connectors);
       if (connectors)
       {
           result = convert_mate_value(-var->connectValue, ply);

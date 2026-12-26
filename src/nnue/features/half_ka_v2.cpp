@@ -25,7 +25,7 @@
 namespace Stockfish::Eval::NNUE::Features {
 
   // Map square to numbering on 8x8 board
-  constexpr Square to_chess_square(Square s) {
+  GEOMETRY_CONSTEXPR Square to_chess_square(Square s) {
     return Square(s - rank_of(s) * (FILE_MAX - FILE_H));
   }
 

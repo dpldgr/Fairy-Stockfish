@@ -141,6 +141,15 @@
 
 namespace Stockfish {
 
+#ifdef FSF_VARIANT_STRIDE
+#if BOARD_FILES != 12 || BOARD_RANKS != 10 || !defined(USE_PEXT)
+#error "variant_stride=yes currently requires the 12x10 hardware PEXT build"
+#endif
+#define GEOMETRY_CONSTEXPR inline
+#else
+#define GEOMETRY_CONSTEXPR constexpr
+#endif
+
 #ifdef USE_POPCNT
 constexpr bool HasPopCnt = true;
 #else
@@ -829,10 +838,19 @@ enum Square : int {
   SQ_MIN = 0,
   SQUARE_NB = BOARD_SQUARES,
   SQUARE_BIT_MASK = (1 << SQUARE_BITS) - 1,
+#ifndef FSF_VARIANT_STRIDE
   SQ_MAX = SQUARE_NB - 1,
+#endif
   SQUARE_NB_CHESS = 64,
   SQUARE_NB_SHOGI = 81
 };
+#ifdef FSF_VARIANT_STRIDE
+enum Direction : int { EAST = 1, WEST = -1 };
+inline Direction NORTH = Direction(BOARD_FILES), SOUTH = Direction(-BOARD_FILES);
+inline Direction NORTH_EAST = Direction(BOARD_FILES + 1), NORTH_WEST = Direction(BOARD_FILES - 1);
+inline Direction SOUTH_EAST = Direction(1 - BOARD_FILES), SOUTH_WEST = Direction(-1 - BOARD_FILES);
+inline Square SQ_MAX = Square(BOARD_SQUARES - 1);
+#else
 enum Direction : int {
   NORTH = BOARD_FILES,
   EAST  =  1,
@@ -844,12 +862,20 @@ enum Direction : int {
   SOUTH_WEST = SOUTH + WEST,
   NORTH_WEST = NORTH + WEST
 };
+#endif
 
 enum File : int {
   FILE_A = 0, FILE_B = 1, FILE_C = 2, FILE_D = 3, FILE_E = 4, FILE_F = 5, FILE_G = 6, FILE_H = 7, FILE_I = 8, FILE_J = 9, FILE_K = 10, FILE_L = 11, FILE_M = 12, FILE_N = 13, FILE_O = 14, FILE_P = 15, FILE_Q = 16, FILE_R = 17, FILE_S = 18, FILE_T = 19, FILE_U = 20, FILE_V = 21, FILE_W = 22, FILE_X = 23, FILE_Y = 24, FILE_Z = 25, FILE_AA = 26, FILE_AB = 27, FILE_AC = 28, FILE_AD = 29, FILE_AE = 30, FILE_AF = 31, FILE_AG = 32, FILE_AH = 33, FILE_AI = 34, FILE_AJ = 35,
+#ifndef FSF_VARIANT_STRIDE
   FILE_NB = BOARD_FILES,
   FILE_MAX = FILE_NB - 1
+#endif
 };
+#ifdef FSF_VARIANT_STRIDE
+inline int FILE_NB = BOARD_FILES;
+inline File FILE_MAX = File(BOARD_FILES - 1);
+#endif
+
 enum Rank : int {
   RANK_1 = 0, RANK_2 = 1, RANK_3 = 2, RANK_4 = 3, RANK_5 = 4, RANK_6 = 5, RANK_7 = 6, RANK_8 = 7, RANK_9 = 8, RANK_10 = 9, RANK_11 = 10, RANK_12 = 11, RANK_13 = 12, RANK_14 = 13, RANK_15 = 14, RANK_16 = 15, RANK_17 = 16, RANK_18 = 17, RANK_19 = 18, RANK_20 = 19, RANK_21 = 20, RANK_22 = 21, RANK_23 = 22, RANK_24 = 23, RANK_25 = 24, RANK_26 = 25, RANK_27 = 26, RANK_28 = 27, RANK_29 = 28, RANK_30 = 29, RANK_31 = 30, RANK_32 = 31, RANK_33 = 32, RANK_34 = 33, RANK_35 = 34, RANK_36 = 35, RANK_37 = 36, RANK_38 = 37, RANK_39 = 38, RANK_40 = 39, RANK_41 = 40, RANK_42 = 41, RANK_43 = 42, RANK_44 = 43, RANK_45 = 44, RANK_46 = 45, RANK_47 = 46, RANK_48 = 47,
   RANK_NB = BOARD_RANKS,
@@ -1026,11 +1052,11 @@ constexpr Color operator~(Color c) {
   return Color(c ^ BLACK); // Toggle color
 }
 
-constexpr Square flip_rank(Square s, Rank maxRank = RANK_8) { // Swap A1 <-> A8
+GEOMETRY_CONSTEXPR Square flip_rank(Square s, Rank maxRank = RANK_8) { // Swap A1 <-> A8
   return Square(s + NORTH * (maxRank - 2 * (s / NORTH)));
 }
 
-constexpr Square flip_file(Square s, File maxFile = FILE_H) { // Swap A1 <-> H1
+GEOMETRY_CONSTEXPR Square flip_file(Square s, File maxFile = FILE_H) { // Swap A1 <-> H1
   return Square(s + maxFile - 2 * (s % NORTH));
 }
 
@@ -1056,7 +1082,7 @@ constexpr Value convert_mate_value(Value v, int ply) {
         : v;
 }
 
-constexpr Square make_square(File f, Rank r) {
+GEOMETRY_CONSTEXPR Square make_square(File f, Rank r) {
   return Square(r * FILE_NB + f);
 }
 
@@ -1107,11 +1133,11 @@ constexpr int rank_index_from_string(std::string_view s) {
   return rank > 0 ? rank - 1 : -1;
 }
 
-constexpr Square SQ(File f, Rank r) {
+GEOMETRY_CONSTEXPR Square SQ(File f, Rank r) {
   return f >= FILE_A && f <= FILE_MAX && r >= RANK_1 && r <= RANK_MAX ? make_square(f, r) : *static_cast<volatile Square*>(nullptr);
 }
 
-constexpr Square SQ(std::string_view s) {
+GEOMETRY_CONSTEXPR Square SQ(std::string_view s) {
   size_t split = 0;
 
   while (split < s.size() && is_square_literal_file_char(s[split]))
@@ -1143,11 +1169,11 @@ constexpr Rank operator"" _rank(unsigned long long n) {
   return n >= 1 && n <= unsigned(RANK_MAX + 1) ? Rank(n - 1) : *static_cast<volatile Rank*>(nullptr);
 }
 
-constexpr Square operator"" _sq(const char* s, size_t n) {
+GEOMETRY_CONSTEXPR Square operator"" _sq(const char* s, size_t n) {
   return SQ(std::string_view(s, n));
 }
 
-constexpr bool square_file_rank_range_test() {
+GEOMETRY_CONSTEXPR bool square_file_rank_range_test() {
   for (int f = FILE_A; f <= FILE_MAX; ++f)
       for (int r = RANK_1; r <= RANK_MAX; ++r)
           if (SQ(File(f), Rank(r)) != make_square(File(f), Rank(r)))
@@ -1156,7 +1182,7 @@ constexpr bool square_file_rank_range_test() {
   return true;
 }
 
-constexpr bool square_file_rank_literal_test() {
+GEOMETRY_CONSTEXPR bool square_file_rank_literal_test() {
   if (SQ("a1") != make_square(FILE_A, RANK_1))
       return false;
   if (SQ("h8") != make_square(FILE_H, RANK_8))
@@ -1187,8 +1213,10 @@ constexpr bool square_file_rank_literal_test() {
   return true;
 }
 
+#ifndef FSF_VARIANT_STRIDE
 static_assert(square_file_rank_range_test(), "SQ(File, Rank) must cover every compiled file/rank pair");
 static_assert(square_file_rank_literal_test(), "square/file/rank literal parsing failed");
+#endif
 
 constexpr Piece make_piece(Color c, PieceType pt) {
   return Piece((c << PIECE_TYPE_BITS) + pt);
@@ -1203,31 +1231,31 @@ inline Color color_of(Piece pc) {
   return Color(pc >> PIECE_TYPE_BITS);
 }
 
-constexpr bool is_ok(Square s) {
+GEOMETRY_CONSTEXPR bool is_ok(Square s) {
   return s >= SQ_MIN && s <= SQ_MAX;
 }
 
-constexpr File file_of(Square s) {
+GEOMETRY_CONSTEXPR File file_of(Square s) {
   return File(s % FILE_NB);
 }
 
-constexpr Rank rank_of(Square s) {
+GEOMETRY_CONSTEXPR Rank rank_of(Square s) {
   return Rank(s / FILE_NB);
 }
 
-constexpr Rank relative_rank(Color c, Rank r, Rank maxRank = RANK_8) {
+GEOMETRY_CONSTEXPR Rank relative_rank(Color c, Rank r, Rank maxRank = RANK_8) {
   return Rank(c == WHITE ? r : maxRank - r);
 }
 
-constexpr Rank relative_rank(Color c, Square s, Rank maxRank = RANK_8) {
+GEOMETRY_CONSTEXPR Rank relative_rank(Color c, Square s, Rank maxRank = RANK_8) {
   return relative_rank(c, rank_of(s), maxRank);
 }
 
-constexpr Square relative_square(Color c, Square s, Rank maxRank = RANK_8) {
+GEOMETRY_CONSTEXPR Square relative_square(Color c, Square s, Rank maxRank = RANK_8) {
   return make_square(file_of(s), relative_rank(c, s, maxRank));
 }
 
-constexpr Direction pawn_push(Color c) {
+GEOMETRY_CONSTEXPR Direction pawn_push(Color c) {
   return c == WHITE ? NORTH : SOUTH;
 }
 

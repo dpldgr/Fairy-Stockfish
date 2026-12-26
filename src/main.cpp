@@ -79,11 +79,17 @@ int main(int argc, char* argv[]) {
   Eval::NNUE::init();
   startup_telemetry("main(): before UCI::loop()");
 
-  UCI::loop(argc, argv);
+#ifdef FSF_VARIANT_STRIDE
+  const bool ready = UCI::enable_variant_stride();
+#else
+  const bool ready = true;
+#endif
+  if (ready)
+      UCI::loop(argc, argv);
 
   Threads.set(0);
   variants.clear_all();
   pieceMap.clear_all();
   delete XBoard::stateMachine;
-  return 0;
+  return ready ? 0 : 1;
 }

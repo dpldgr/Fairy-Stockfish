@@ -43,7 +43,7 @@ Square LionVia[SQUARE_NB][64];
 Square LionTo[SQUARE_NB][64];
 Square LionDogSquares[SQUARE_NB][32][3];
 uint32_t LionDogValidPathMask[SQUARE_NB];
-Bitboard BoardSizeBB[FILE_NB][RANK_NB];
+Bitboard BoardSizeBB[BOARD_FILES][RANK_NB];
 RiderType AttackRiderTypes[PIECE_TYPE_NB];
 RiderType MoveRiderTypes[2][PIECE_TYPE_NB];
 std::vector<SkipRayProfile> SkipRayProfiles;
@@ -80,30 +80,26 @@ Magic* magics[] = {BishopMagics, RookMagicsH, RookMagicsV, CannonMagicsH, Cannon
 
 namespace {
 
-  constexpr Direction LionDirections[8] = {
-    NORTH, NORTH_EAST, EAST, SOUTH_EAST, SOUTH, SOUTH_WEST, WEST, NORTH_WEST
-  };
-
-  constexpr int square_file(int s) { return s % FILE_NB; }
-  constexpr int square_rank(int s) { return s / FILE_NB; }
+  constexpr int square_file(int s) { return s % BOARD_FILES; }
+  constexpr int square_rank(int s) { return s / BOARD_FILES; }
   constexpr int abs_int(int x) { return x < 0 ? -x : x; }
   constexpr int square_distance(int s1, int s2) {
     return std::max(abs_int(square_file(s1) - square_file(s2)), abs_int(square_rank(s1) - square_rank(s2)));
   }
-  constexpr bool square_is_ok(int s) { return s >= SQ_MIN && s <= SQ_MAX; }
+  constexpr bool square_is_ok(int s) { return s >= SQ_MIN && s <= (BOARD_SQUARES - 1); }
 
   template <size_t N>
   constexpr size_t magic_table_size(const int (&directions)[N]) {
     size_t tableSize = 0;
 
-    for (int sq = SQ_MIN; sq <= SQ_MAX; ++sq)
+    for (int sq = SQ_MIN; sq <= (BOARD_SQUARES - 1); ++sq)
     {
         size_t bits = 0;
 
-        for (int s = SQ_MIN; s <= SQ_MAX; ++s)
+        for (int s = SQ_MIN; s <= (BOARD_SQUARES - 1); ++s)
         {
             bool edge = (((square_rank(s) == RANK_1 || square_rank(s) == RANK_MAX) && square_rank(s) != square_rank(sq))
-                      || ((square_file(s) == FILE_A || square_file(s) == FILE_MAX) && square_file(s) != square_file(sq)));
+                      || ((square_file(s) == FILE_A || square_file(s) == (BOARD_FILES - 1)) && square_file(s) != square_file(sq)));
             bool inMask = false;
 
             for (int d : directions)
@@ -122,10 +118,10 @@ namespace {
   }
 
   constexpr int RookHTableDirections[] = { EAST, WEST };
-  constexpr int RookVTableDirections[] = { NORTH, SOUTH };
-  constexpr int BishopTableDirections[] = { NORTH_EAST, SOUTH_EAST, SOUTH_WEST, NORTH_WEST };
-  constexpr int NightriderTableDirections[] = { 2 * SOUTH + WEST, 2 * SOUTH + EAST, SOUTH + 2 * WEST, SOUTH + 2 * EAST,
-                                                NORTH + 2 * WEST, NORTH + 2 * EAST, 2 * NORTH + WEST, 2 * NORTH + EAST };
+  constexpr int RookVTableDirections[] = { BOARD_FILES, (-BOARD_FILES) };
+  constexpr int BishopTableDirections[] = { (BOARD_FILES + 1), (1 - BOARD_FILES), (-1 - BOARD_FILES), (BOARD_FILES - 1) };
+  constexpr int NightriderTableDirections[] = { 2 * (-BOARD_FILES) + WEST, 2 * (-BOARD_FILES) + EAST, (-BOARD_FILES) + 2 * WEST, (-BOARD_FILES) + 2 * EAST,
+                                                BOARD_FILES + 2 * WEST, BOARD_FILES + 2 * EAST, 2 * BOARD_FILES + WEST, 2 * BOARD_FILES + EAST };
 
 // Some magics need to be split in order to reduce memory consumption.
 // Otherwise on a 12x10 board they can be >100 MB.
@@ -163,6 +159,18 @@ namespace {
 #endif
 #endif
 
+#ifdef FSF_VARIANT_STRIDE
+  std::map<Direction, int> RookDirectionsV;
+  std::map<Direction, int> RookDirectionsH;
+  std::map<Direction, int> BishopDirections;
+  std::map<Direction, int> LameDabbabaDirections;
+  std::map<Direction, int> HorseDirections;
+  std::map<Direction, int> ElephantDirections;
+  std::map<Direction, int> JanggiElephantDirections;
+  std::map<Direction, int> GrasshopperDirectionsV;
+  std::map<Direction, int> GrasshopperDirectionsH;
+  std::map<Direction, int> GrasshopperDirectionsD;
+#else
   // Rider directions
   const std::map<Direction, int> RookDirectionsV { {NORTH, 0}, {SOUTH, 0}};
   const std::map<Direction, int> RookDirectionsH { {EAST, 0}, {WEST, 0} };
@@ -179,13 +187,34 @@ namespace {
   const std::map<Direction, int> GrasshopperDirectionsH { {EAST, 1}, {WEST, 1} };
   const std::map<Direction, int> GrasshopperDirectionsD { {NORTH_EAST, 1}, {SOUTH_EAST, 1}, {SOUTH_WEST, 1}, {NORTH_WEST, 1} };
 
+#endif
+
+#ifdef FSF_VARIANT_STRIDE
+  void set_rider_directions() {
+      RookDirectionsV = { {NORTH, 0}, {SOUTH, 0}};
+      RookDirectionsH = { {EAST, 0}, {WEST, 0} };
+      BishopDirections = { {NORTH_EAST, 0}, {SOUTH_EAST, 0}, {SOUTH_WEST, 0}, {NORTH_WEST, 0} };
+      LameDabbabaDirections = { {2 * NORTH, 0}, {2 * EAST, 0}, {2 * SOUTH, 0}, {2 * WEST, 0} };
+      HorseDirections = { {2 * SOUTH + WEST, 0}, {2 * SOUTH + EAST, 0}, {SOUTH + 2 * WEST, 0}, {SOUTH + 2 * EAST, 0},
+                                                   {NORTH + 2 * WEST, 0}, {NORTH + 2 * EAST, 0}, {2 * NORTH + WEST, 0}, {2 * NORTH + EAST, 0} };
+      ElephantDirections = { {2 * NORTH_EAST, 0}, {2 * SOUTH_EAST, 0}, {2 * SOUTH_WEST, 0}, {2 * NORTH_WEST, 0} };
+      JanggiElephantDirections = { {NORTH + 2 * NORTH_EAST, 0}, {EAST  + 2 * NORTH_EAST, 0},
+                                                            {EAST  + 2 * SOUTH_EAST, 0}, {SOUTH + 2 * SOUTH_EAST, 0},
+                                                            {SOUTH + 2 * SOUTH_WEST, 0}, {WEST  + 2 * SOUTH_WEST, 0},
+                                                            {WEST  + 2 * NORTH_WEST, 0}, {NORTH + 2 * NORTH_WEST, 0} };
+      GrasshopperDirectionsV = { {NORTH, 1}, {SOUTH, 1}};
+      GrasshopperDirectionsH = { {EAST, 1}, {WEST, 1} };
+      GrasshopperDirectionsD = { {NORTH_EAST, 1}, {SOUTH_EAST, 1}, {SOUTH_WEST, 1}, {NORTH_WEST, 1} };
+  }
+#endif
+
   enum MovementType { RIDER, HOPPER, LAME_LEAPER, HOPPER_RANGE };
 
-  template <MovementType MT>
+  template <MovementType MT, size_t TableSize>
 #ifdef PRECOMPUTED_MAGICS
-  void init_magics(Bitboard table[], Magic magics[], std::map<Direction, int> directions, const Bitboard magicsInit[]);
+  void init_magics(Bitboard (&table)[TableSize], Magic magics[], std::map<Direction, int> directions, const Bitboard magicsInit[]);
 #else
-  void init_magics(Bitboard table[], Magic magics[], std::map<Direction, int> directions);
+  void init_magics(Bitboard (&table)[TableSize], Magic magics[], std::map<Direction, int> directions);
 #endif
 
   template <MovementType MT>
@@ -684,7 +713,45 @@ void Bitboards::init_pieces() {
 /// Bitboards::init() initializes various bitboard tables. It is called at
 /// startup and relies on global objects to be already zero-initialized.
 
+#ifdef FSF_VARIANT_STRIDE
+void Bitboards::set_file_stride(int files) {
+  assert(files >= 8 && files <= BOARD_FILES);
+  FILE_NB = files;
+  FILE_MAX = File(files - 1);
+  SQ_MAX = Square(files * BOARD_RANKS - 1);
+  NORTH = Direction(files);
+  SOUTH = Direction(-files);
+  NORTH_EAST = Direction(files + 1);
+  NORTH_WEST = Direction(files - 1);
+  SOUTH_EAST = Direction(1 - files);
+  SOUTH_WEST = Direction(-1 - files);
+
+#define FSF_REFRESH_MASK(name, expr) name = expr;
+  FSF_GEOMETRY_MASKS(FSF_REFRESH_MASK)
+#undef FSF_REFRESH_MASK
+  for (int f = 0; f < 16; ++f)
+      KingFlank[f] = make_king_flank(File(f));
+
+  std::fill_n(LionValidPathMask, SQUARE_NB, 0);
+  std::fill_n(LionDogValidPathMask, SQUARE_NB, 0);
+  for (auto& row : LineBB)
+      std::fill_n(row, SQUARE_NB, Bitboard(0));
+  for (auto& row : BetweenBB)
+      std::fill_n(row, SQUARE_NB, Bitboard(0));
+  CountedRays.reset();
+}
+#endif
+
 void Bitboards::init() {
+#ifdef FSF_VARIANT_STRIDE
+  set_rider_directions();
+#endif
+  const auto active_square_distance = [](Square a, Square b) {
+      return std::max(std::abs(file_of(a) - file_of(b)), std::abs(rank_of(a) - rank_of(b)));
+  };
+  const Direction LionDirections[] = {
+      NORTH, NORTH_EAST, EAST, SOUTH_EAST, SOUTH, SOUTH_WEST, WEST, NORTH_WEST
+  };
 
   if (std::getenv("FSF_INIT_TELEMETRY"))
       sync_cout << "info string Bitboards::init(): entered" << sync_endl;
@@ -700,14 +767,14 @@ void Bitboards::init() {
       for (int first = 0; first < 8; ++first)
       {
           Square via = Square(int(from) + int(LionDirections[first]));
-          if (!is_ok(via) || square_distance(from, via) != 1)
+          if (!is_ok(via) || active_square_distance(from, via) != 1)
               continue;
 
           for (int second = 0; second < 8; ++second)
           {
               int path = first * 8 + second;
               Square to = Square(int(via) + int(LionDirections[second]));
-              if (!is_ok(to) || square_distance(via, to) != 1 || square_distance(from, to) > 2)
+              if (!is_ok(to) || active_square_distance(via, to) != 1 || active_square_distance(from, to) > 2)
                   continue;
 
               LionValidPathMask[from] |= 1ULL << path;
@@ -728,7 +795,7 @@ void Bitboards::init() {
               for (int leg = 0; leg < lion_dog_legs(path); ++leg)
               {
                   Square to = Square(int(from) + offsets[kind][leg] * int(LionDirections[d]));
-                  if (!is_ok(to) || square_distance(from, to) != offsets[kind][leg]) valid = false;
+                  if (!is_ok(to) || active_square_distance(from, to) != offsets[kind][leg]) valid = false;
                   LionDogSquares[from][path][leg] = to;
               }
               if (valid) LionDogValidPathMask[from] |= uint32_t(1) << path;
@@ -844,11 +911,11 @@ namespace {
   // called "fancy" approach.
 
 #ifndef BITBOARD_MULTIWORD
-  template <MovementType MT>
+  template <MovementType MT, size_t TableSize>
 #ifdef PRECOMPUTED_MAGICS
-  void init_magics(Bitboard table[], Magic magics[], std::map<Direction, int> directions, const Bitboard magicsInit[]) {
+  void init_magics(Bitboard (&table)[TableSize], Magic magics[], std::map<Direction, int> directions, const Bitboard magicsInit[]) {
 #else
-  void init_magics(Bitboard table[], Magic magics[], std::map<Direction, int> directions) {
+  void init_magics(Bitboard (&table)[TableSize], Magic magics[], std::map<Direction, int> directions) {
 #endif
 
     // Optimal PRNG seeds to pick the correct magics in the shortest time
@@ -862,10 +929,11 @@ namespace {
 #endif
 #endif
 
-    Bitboard* occupancy = new Bitboard[1 << (FILE_NB + RANK_NB - 4)];
-    Bitboard* reference = new Bitboard[1 << (FILE_NB + RANK_NB - 4)];
+    const size_t scratchSize = size_t(1) << (BOARD_FILES + BOARD_RANKS - 4);
+    Bitboard* occupancy = new Bitboard[scratchSize];
+    Bitboard* reference = new Bitboard[scratchSize];
     Bitboard edges, b;
-    int* epoch = new int[1 << (FILE_NB + RANK_NB - 4)]();
+    int* epoch = new int[scratchSize]();
     int cnt = 0, size = 0;
 
     for (Square s = SQ_MIN; s <= SQ_MAX; ++s)
@@ -889,7 +957,14 @@ namespace {
 
         // Set the offset for the attacks table of the square. We have individual
         // table sizes for each square with "Fancy Magic Bitboards".
-        m.attacks = s == SQ_MIN ? table : magics[s - 1].attacks + size;
+        const size_t offset = s == SQ_MIN ? 0 : size_t(magics[s - 1].attacks - table) + size;
+        const size_t entries = size_t(1) << popcount(m.mask);
+        if (offset > TableSize || entries > TableSize - offset)
+        {
+            std::cerr << "Attack table capacity exceeded for file stride " << FILE_NB << std::endl;
+            std::abort();
+        }
+        m.attacks = table + offset;
 
         // Use Carry-Rippler trick to enumerate all subsets of masks[s] and
         // store the corresponding sliding attack bitboard in reference[].

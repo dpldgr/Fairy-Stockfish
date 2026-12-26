@@ -233,8 +233,8 @@ namespace {
             Bitboard wallsquares = pos.state()->wallSquares;
 
             b &= (FileABB | file_bb(pos.max_file()) | Rank1BB | rank_bb(pos.max_rank())) |
-               ( shift<NORTH     >(wallsquares) | shift<SOUTH     >(wallsquares)
-               | shift<EAST      >(wallsquares) | shift<WEST      >(wallsquares));
+               ( shift_step<1>(wallsquares) | shift_step<-1>(wallsquares)
+               | shift_step<0, 1>(wallsquares) | shift_step<0, -1>(wallsquares));
         }
         while (b)
             *moveList++ = make_gating<T>(from, to, pt, pop_lsb(b));
@@ -262,8 +262,8 @@ namespace {
     return moveList;
   }
 
-  template<Color c, GenType Type, Direction D>
-  ExtMove* make_promotions(const Position& pos, ExtMove* moveList, Square to) {
+  template<Color c, GenType Type>
+  ExtMove* make_promotions(const Position& pos, ExtMove* moveList, Square to, Direction D) {
 
     if (Type == CAPTURES || Type == EVASIONS || Type == NON_EVASIONS)
     {
@@ -318,9 +318,9 @@ namespace {
         return moveList;
 
     constexpr Color     Them     = ~Us;
-    constexpr Direction Up       = pawn_push(Us);
-    constexpr Direction UpRight  = (Us == WHITE ? NORTH_EAST : SOUTH_WEST);
-    constexpr Direction UpLeft   = (Us == WHITE ? NORTH_WEST : SOUTH_EAST);
+    const Direction Up       = pawn_push(Us);
+    const Direction UpRight  = (Us == WHITE ? NORTH_EAST : SOUTH_WEST);
+    const Direction UpLeft   = (Us == WHITE ? NORTH_WEST : SOUTH_EAST);
 
     const Bitboard promotionZone = pos.promotion_zone(Us, PAWN);
     const Bitboard doubleStepRegion = pos.double_step_region(Us);
@@ -333,11 +333,11 @@ namespace {
     target = Type == EVASIONS ? target : AllSquares;
 
     // Define single and double push, left and right capture, as well as respective promotion moves
-    Bitboard b1 = shift<Up>(pawns) & movable & target;
-    Bitboard b2 = shift<Up>(shift<Up>(pawns & doubleStepRegion) & movable) & movable & target;
-    Bitboard b3 = shift<Up>(shift<Up>(shift<Up>(pawns & tripleStepRegion) & movable) & movable) & movable & target;
-    Bitboard brc = shift<UpRight>(pawns) & capturable & target;
-    Bitboard blc = shift<UpLeft >(pawns) & capturable & target;
+    Bitboard b1 = shift_step<(Us == WHITE ? 1 : -1)>(pawns) & movable & target;
+    Bitboard b2 = shift_step<(Us == WHITE ? 1 : -1)>(shift_step<(Us == WHITE ? 1 : -1)>(pawns & doubleStepRegion) & movable) & movable & target;
+    Bitboard b3 = shift_step<(Us == WHITE ? 1 : -1)>(shift_step<(Us == WHITE ? 1 : -1)>(shift_step<(Us == WHITE ? 1 : -1)>(pawns & tripleStepRegion) & movable) & movable) & movable & target;
+    Bitboard brc = shift_step<(Us == WHITE ? 1 : -1), (Us == WHITE ? 1 : -1)>(pawns) & capturable & target;
+    Bitboard blc = shift_step<(Us == WHITE ? 1 : -1), (Us == WHITE ? -1 : 1)>(pawns) & capturable & target;
 
     // Resolve each source independently; non-rank regions and last triggers
     // cannot be represented by a single destination rank filter.
@@ -374,8 +374,8 @@ namespace {
         // Discovered check promotion has been already generated amongst the captures.
         Square ksq = pos.square<KING>(Them);
         Bitboard dcCandidatePawns = pos.blockers_for_king(Them) & ~file_bb(ksq);
-        b1 &= pawn_attacks_bb(Them, ksq) | shift<   Up>(dcCandidatePawns);
-        b2 &= pawn_attacks_bb(Them, ksq) | shift<Up+Up>(dcCandidatePawns);
+        b1 &= pawn_attacks_bb(Them, ksq) | shift_step<(Us == WHITE ? 1 : -1)>(dcCandidatePawns);
+        b2 &= pawn_attacks_bb(Them, ksq) | shift_step<(Us == WHITE ? 2 : -2)>(dcCandidatePawns);
     }
 
     // Single and double pawn pushes, no promotions
@@ -402,19 +402,19 @@ namespace {
 
     // Promotions and underpromotions
     while (brcp)
-        moveList = make_promotions<Us, Type, UpRight>(pos, moveList, pop_lsb(brcp));
+        moveList = make_promotions<Us, Type>(pos, moveList, pop_lsb(brcp), UpRight);
 
     while (blcp)
-        moveList = make_promotions<Us, Type, UpLeft >(pos, moveList, pop_lsb(blcp));
+        moveList = make_promotions<Us, Type>(pos, moveList, pop_lsb(blcp), UpLeft );
 
     while (b1p)
-        moveList = make_promotions<Us, Type, Up     >(pos, moveList, pop_lsb(b1p));
+        moveList = make_promotions<Us, Type>(pos, moveList, pop_lsb(b1p), Up     );
 
     while (b2p)
-        moveList = make_promotions<Us, Type, Up+Up  >(pos, moveList, pop_lsb(b2p));
+        moveList = make_promotions<Us, Type>(pos, moveList, pop_lsb(b2p), Up+Up  );
 
     while (b3p)
-        moveList = make_promotions<Us, Type, Up+Up+Up>(pos, moveList, pop_lsb(b3p));
+        moveList = make_promotions<Us, Type>(pos, moveList, pop_lsb(b3p), Up+Up+Up);
 
     // Sittuyin promotions
     if (pos.sittuyin_promotion() && (Type == CAPTURES || Type == EVASIONS || Type == NON_EVASIONS))
