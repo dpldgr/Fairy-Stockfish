@@ -28,6 +28,7 @@
 #include "bitboard.h"
 #include "evaluate.h"
 #include "psqt.h"
+#include "position_board.h"
 #include "types.h"
 #include "variant.h"
 #include "movegen.h"
@@ -120,7 +121,7 @@ class Thread;
 struct AttackView;
 struct RangeJumpContext;
 
-class Position {
+class Position : private PositionBoard<NativeProfile, Piece> {
 public:
   static void init();
 
@@ -448,11 +449,6 @@ private:
   void do_castling(Color us, Square from, Square& to, Square& rfrom, Square& rto);
 
   // Data members
-  Piece board[SQUARE_NB];
-  Piece unpromotedBoard[SQUARE_NB];
-  Bitboard byTypeBB[PIECE_TYPE_NB];
-  Bitboard byColorBB[COLOR_NB];
-  int pieceCount[PIECE_NB];
   int castlingRightsMask[SQUARE_NB];
   Square castlingRookSquare[CASTLING_RIGHT_NB];
   Bitboard castlingPath[CASTLING_RIGHT_NB];
@@ -1851,47 +1847,28 @@ inline Thread* Position::this_thread() const {
 
 inline void Position::put_piece(Piece pc, Square s, bool isPromoted, Piece unpromotedPc) {
 
-  board[s] = pc;
-  byTypeBB[ALL_PIECES] |= byTypeBB[type_of(pc)] |= s;
-  byColorBB[color_of(pc)] |= s;
-  pieceCount[pc]++;
-  pieceCount[make_piece(color_of(pc), ALL_PIECES)]++;
+  put_on_board(pc, s, square_bb(s), unpromotedPc);
   psq += PSQT::psq[pc][s];
   if (isPromoted)
       promotedPieces |= s;
-  unpromotedBoard[s] = unpromotedPc;
 }
 
 inline void Position::remove_piece(Square s) {
 
   Piece pc = board[s];
-  byTypeBB[ALL_PIECES] ^= s;
-  byTypeBB[type_of(pc)] ^= s;
-  byColorBB[color_of(pc)] ^= s;
-  board[s] = NO_PIECE;
-  pieceCount[pc]--;
-  pieceCount[make_piece(color_of(pc), ALL_PIECES)]--;
+  remove_from_board(s, square_bb(s));
   psq -= PSQT::psq[pc][s];
   promotedPieces -= s;
-  unpromotedBoard[s] = NO_PIECE;
 }
 
 inline void Position::move_piece(Square from, Square to) {
 
   Piece pc = board[from];
-  Piece unpromotedPc = unpromotedBoard[from];
   Bitboard fromTo = square_bb(from) ^ to; // from == to needs to cancel out
-  byTypeBB[ALL_PIECES] ^= fromTo;
-  byTypeBB[type_of(pc)] ^= fromTo;
-  byColorBB[color_of(pc)] ^= fromTo;
-  board[from] = NO_PIECE;
-  board[to] = pc;
+  move_on_board(from, to, fromTo);
   psq += PSQT::psq[pc][to] - PSQT::psq[pc][from];
   if (is_promoted(from))
       promotedPieces ^= fromTo;
-  unpromotedBoard[to] = unpromotedPc;
-  if (from != to)
-      unpromotedBoard[from] = NO_PIECE;
 }
 
 inline void Position::do_move(Move m, StateInfo& newSt) {

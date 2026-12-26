@@ -22,6 +22,7 @@
 #include <memory>
 
 #include "bitboard.h"
+#include "board_rays.h"
 #include "magic.h"
 #include "misc.h"
 #include "piece.h"
@@ -52,8 +53,7 @@ std::vector<unsigned> SkipMoveProfiles[2][PIECE_TYPE_NB];
 std::vector<CountedHopperProfile> CountedHopperProfiles;
 std::vector<unsigned> CountedAttackProfiles[PIECE_TYPE_NB];
 std::vector<unsigned> CountedMoveProfiles[2][PIECE_TYPE_NB];
-struct CountedRayGeometry { Bitboard rays[8][SQUARE_NB]; };
-static std::unique_ptr<CountedRayGeometry> CountedRays;
+static std::unique_ptr<BoardRays<NativeProfile>> CountedRays;
 
 struct SkipRayBaseAttacks { Bitboard squares[COLOR_NB][SQUARE_NB]; };
 static std::unique_ptr<SkipRayBaseAttacks> SkipRayBase[PIECE_TYPE_NB];
@@ -360,7 +360,7 @@ Bitboard counted_hopper_attacks(Color c, PieceType pt, Square from, Bitboard occ
             if (profile.directions & (1 << d))
             {
                 int actual = (d + (c == BLACK ? 4 : 0)) % 8;
-                Bitboard ray = CountedRays->rays[actual][from];
+                Bitboard ray = CountedRays->ray(actual, from);
                 if (walls) ray &= rider_attacks_bb(straight[d], from, walls) & ~walls;
                 Bitboard segment = first & ray;
                 bool increasing = actual < 3 || actual == 7;
@@ -373,9 +373,9 @@ Bitboard counted_hopper_attacks(Color c, PieceType pt, Square from, Bitboard occ
                     Bitboard screens = segment & occupied;
                     if (!screens) break;
                     Square screen = nearest(screens);
-                    Bitboard remaining = ray & CountedRays->rays[actual][screen];
+                    Bitboard remaining = ray & CountedRays->ray(actual, screen);
                     Bitboard next = remaining & occupied;
-                    segment = next ? remaining & ~CountedRays->rays[actual][nearest(next)] : remaining;
+                    segment = next ? remaining & ~CountedRays->ray(actual, nearest(next)) : remaining;
                 }
             }
     }
@@ -434,23 +434,14 @@ Bitboard skip_checking_squares(Color c, PieceType pt, Square target, Bitboard oc
 }
 
 #ifdef BITBOARD_MULTIWORD
-  enum RayIndex {
-    RAY_NORTH, RAY_SOUTH, RAY_EAST, RAY_WEST,
-    RAY_NORTH_EAST, RAY_SOUTH_WEST, RAY_NORTH_WEST, RAY_SOUTH_EAST,
-    RAY_NB
-  };
+  BoardRays<NativeProfile> SlidingRays;
 
-  Bitboard RayBB[RAY_NB][SQUARE_NB];
-
-  Bitboard ray_attacks(RayIndex idx, Square s, Bitboard occupied) {
-    Bitboard attacks = RayBB[idx][s];
-    Bitboard blockers = attacks & occupied;
-    if (!blockers)
-        return attacks;
-
-    Square blocker = idx == RAY_NORTH || idx == RAY_EAST || idx == RAY_NORTH_EAST || idx == RAY_NORTH_WEST
-                   ? lsb(blockers) : msb(blockers);
-    return attacks ^ RayBB[idx][blocker];
+  Bitboard ray_attacks(BoardRay idx, Square s, Bitboard occupied) {
+    return SlidingRays.attacks(idx, s, occupied, [](BoardRay direction, Bitboard blockers) {
+        const bool increasing = direction == RAY_NORTH || direction == RAY_EAST
+                             || direction == RAY_NORTH_EAST || direction == RAY_NORTH_WEST;
+        return increasing ? lsb(blockers) : msb(blockers);
+    });
   }
 
 Bitboard rider_attacks_bb_256(RiderType R, Square s, Bitboard occupied) {
@@ -518,21 +509,17 @@ void Bitboards::init_pieces() {
       for (unsigned i = 0; i < CountedHopperProfiles.size(); ++i)
           if (CountedHopperProfiles[i].counts == term.counts && CountedHopperProfiles[i].range == term.range
               && CountedHopperProfiles[i].directions == term.directions) return i;
-      constexpr int df[] = {0,1,1,1,0,-1,-1,-1}, dr[] = {1,1,0,-1,-1,-1,0,1};
       if (!CountedRays)
       {
-          CountedRays.reset(new CountedRayGeometry{});
-          for (Square from = SQ_MIN; from <= SQ_MAX; ++from)
-              for (int d = 0; d < 8; ++d)
-                  for (int f = file_of(from) + df[d], r = rank_of(from) + dr[d];
-                       f >= 0 && f < FILE_NB && r >= 0 && r < RANK_NB; f += df[d], r += dr[d])
-                      CountedRays->rays[d][from] |= make_square(File(f), Rank(r));
+          CountedRays = std::make_unique<BoardRays<NativeProfile>>();
+          CountedRays->init(FILE_NB, RANK_NB);
       }
       CountedHopperProfile profile{};
       profile.counts = term.counts; profile.range = term.range; profile.directions = term.directions;
       if (term.directions & 0xAA) profile.riders |= RIDER_BISHOP;
       if (term.directions & 0x11) profile.riders |= RIDER_ROOK_V;
       if (term.directions & 0x44) profile.riders |= RIDER_ROOK_H;
+      constexpr int df[] = {0,1,1,1,0,-1,-1,-1}, dr[] = {1,1,0,-1,-1,-1,0,1};
       unsigned minimum = unsigned(__builtin_ctzll(term.counts));
       for (Color c : {WHITE, BLACK})
           for (Square from = SQ_MIN; from <= SQ_MAX; ++from)
@@ -844,15 +831,8 @@ void Bitboards::init() {
 
 #ifdef BITBOARD_MULTIWORD
   if (std::getenv("FSF_INIT_TELEMETRY"))
-      sync_cout << "info string Bitboards::init(): init 256-bit ray attack masks" << sync_endl;
-  const std::map<RayIndex, Direction> rayDirections {
-      { RAY_NORTH, NORTH }, { RAY_SOUTH, SOUTH }, { RAY_EAST, EAST }, { RAY_WEST, WEST },
-      { RAY_NORTH_EAST, NORTH_EAST }, { RAY_SOUTH_WEST, SOUTH_WEST },
-      { RAY_NORTH_WEST, NORTH_WEST }, { RAY_SOUTH_EAST, SOUTH_EAST }
-  };
-  for (const auto& [idx, d] : rayDirections)
-      for (Square s = SQ_MIN; s <= SQ_MAX; ++s)
-          RayBB[idx][s] = sliding_attack<RIDER>({ { d, 0 } }, s, 0);
+      sync_cout << "info string Bitboards::init(): init multiword ray attack masks" << sync_endl;
+  SlidingRays.init(FILE_NB, RANK_NB);
 #elif defined(PRECOMPUTED_MAGICS)
   init_magics<RIDER>(RookTableH, RookMagicsH, RookDirectionsH, RookMagicHInit);
   init_magics<RIDER>(RookTableV, RookMagicsV, RookDirectionsV, RookMagicVInit);

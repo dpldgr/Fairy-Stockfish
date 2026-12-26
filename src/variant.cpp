@@ -3555,9 +3555,10 @@ void VariantMap::parse_istream(std::istream& file, bool allowMissingTemplates) {
         }
 
         // Create variant
-        if (variants.find(variant) != variants.end())
+        const auto parent = find(variant_template);
+        if (find(variant) != end())
             std::cerr << "Variant '" << variant << "' already exists." << std::endl;
-        else if (!variant_template.empty() && variants.find(variant_template) == variants.end())
+        else if (!variant_template.empty() && parent == end())
         {
             if (!allowMissingTemplates)
                 std::cerr << "Variant template '" << variant_template << "' does not exist." << std::endl;
@@ -3566,7 +3567,7 @@ void VariantMap::parse_istream(std::istream& file, bool allowMissingTemplates) {
         {
             if (DoCheck)
                 std::cerr << "Parsing variant: " << variant << std::endl;
-            Variant* v = !variant_template.empty() ? VariantParser<DoCheck>(attribs).parse((new Variant(*variants.find(variant_template)->second))->init())
+            Variant* v = !variant_template.empty() ? VariantParser<DoCheck>(attribs).parse((new Variant(*parent->second))->init())
                                                    : VariantParser<DoCheck>(attribs).parse();
             if (!v)
                 continue;
@@ -3585,8 +3586,9 @@ void VariantMap::parse_istream(std::istream& file, bool allowMissingTemplates) {
     // Clean up temporary variants
     for (std::string tempVar : varsToErase)
     {
-        delete variants[tempVar];
-        variants.erase(tempVar);
+        const auto it = find(tempVar);
+        delete it->second;
+        erase(it);
     }
 }
 

@@ -116,6 +116,23 @@ profile requires hardware PEXT. The 192- and 256-cell profiles use ray attacks.
 The same options work with the `build` target for the engine. Add `all=yes`
 to include Duck and Amazons.
 
+### Templated replay core prototype
+
+`EngineProfile<Cells, Slots>` selects bitboard storage, piece sets and native
+move fields. `PositionBoard<Profile, Piece>`, `BoardRays<Profile>` and
+`ReplayMoveLayout<Profile>` own the position data, ray masks and portable
+square conversion used by the existing engine and decoder.
+
+```sh
+c++ -std=c++17 -O2 -DIS_64BIT tests/templated_replay_core.cpp -o /tmp/templated_replay_core
+/tmp/templated_replay_core
+```
+
+This test instantiates and uses the four profiles in one process. The full
+legal-move decoder still uses the engine's native `Position` and variant
+registry. Moving those dependencies behind the profile is required before
+a DLL can open all four template specializations.
+
 
 Board dimensions are compile-time settings, with a maximum area of 384 cells.
 For example, a portable 19x19 executable with 128 total piece-type slots:

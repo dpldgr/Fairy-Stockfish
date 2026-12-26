@@ -45,6 +45,8 @@
 #include <type_traits>
 #include <algorithm>
 
+#include "engine_profile.h"
+
 // Type capacity and colour encoding are separate: e.g. 192 types use an
 // eight-bit field and a 256-ID colour stride, but only three PieceSet words.
 #ifndef PIECE_TYPE_CAPACITY
@@ -178,244 +180,9 @@ constexpr bool IsAllVars = false;
 #endif
 
 typedef uint64_t Key;
-#ifdef BITBOARD_MULTIWORD
-struct Bitboard {
-    uint64_t b64[BITBOARD_WORDS];
-
-    constexpr Bitboard() : b64 {} {}
-    constexpr Bitboard(uint64_t i) : b64 {} { b64[BITBOARD_WORDS - 1] = i; }
-
-    template<typename... T>
-    constexpr Bitboard(uint64_t first, T... rest) : b64 {} {
-        static_assert(1 + sizeof...(rest) <= BITBOARD_WORDS, "Too many words for Bitboard");
-        const uint64_t words[] = { first, uint64_t(rest)... };
-        constexpr int count = 1 + sizeof...(rest);
-        for (int i = 0; i < count; ++i)
-            b64[BITBOARD_WORDS - count + i] = words[i];
-    }
-
-    constexpr operator bool() const {
-        for (int i = 0; i < BITBOARD_WORDS; ++i)
-            if (b64[i])
-                return true;
-        return false;
-    }
-    constexpr operator long long unsigned () const { return b64[BITBOARD_WORDS - 1]; }
-    constexpr operator unsigned() const { return unsigned(b64[BITBOARD_WORDS - 1]); }
-
-    constexpr Bitboard operator << (const unsigned int bits) const {
-        Bitboard out;
-        if (bits >= BITBOARD_WORDS * 64)
-            return out;
-        const unsigned word = bits / 64;
-        const unsigned rem = bits % 64;
-        for (int i = 0; i < BITBOARD_WORDS; ++i)
-        {
-            const int src = i + word;
-            if (src < BITBOARD_WORDS)
-                out.b64[i] |= b64[src] << rem;
-            if (rem && src + 1 < BITBOARD_WORDS)
-                out.b64[i] |= b64[src + 1] >> (64 - rem);
-        }
-        return out;
-    }
-
-    constexpr Bitboard operator >> (const unsigned int bits) const {
-        Bitboard out;
-        if (bits >= BITBOARD_WORDS * 64)
-            return out;
-        const unsigned word = bits / 64;
-        const unsigned rem = bits % 64;
-        for (int i = BITBOARD_WORDS - 1; i >= 0; --i)
-        {
-            const int src = i - word;
-            if (src >= 0)
-                out.b64[i] |= b64[src] >> rem;
-            if (rem && src - 1 >= 0)
-                out.b64[i] |= b64[src - 1] << (64 - rem);
-        }
-        return out;
-    }
-
-    constexpr Bitboard operator << (const int bits) const { return *this << unsigned(bits); }
-    constexpr Bitboard operator >> (const int bits) const { return *this >> unsigned(bits); }
-    constexpr bool operator == (const Bitboard y) const {
-        for (int i = 0; i < BITBOARD_WORDS; ++i)
-            if (b64[i] != y.b64[i])
-                return false;
-        return true;
-    }
-    constexpr bool operator != (const Bitboard y) const { return !(*this == y); }
-    inline Bitboard& operator |=(const Bitboard x) { for (int i = 0; i < BITBOARD_WORDS; ++i) b64[i] |= x.b64[i]; return *this; }
-    inline Bitboard& operator &=(const Bitboard x) { for (int i = 0; i < BITBOARD_WORDS; ++i) b64[i] &= x.b64[i]; return *this; }
-    inline Bitboard& operator ^=(const Bitboard x) { for (int i = 0; i < BITBOARD_WORDS; ++i) b64[i] ^= x.b64[i]; return *this; }
-    constexpr Bitboard operator ~ () const {
-        Bitboard out;
-        for (int i = 0; i < BITBOARD_WORDS; ++i)
-            out.b64[i] = ~b64[i];
-        return out;
-    }
-    constexpr Bitboard operator - () const { return Bitboard(0) - *this; }
-    constexpr Bitboard operator | (const Bitboard x) const {
-        Bitboard out;
-        for (int i = 0; i < BITBOARD_WORDS; ++i)
-            out.b64[i] = b64[i] | x.b64[i];
-        return out;
-    }
-    constexpr Bitboard operator & (const Bitboard x) const {
-        Bitboard out;
-        for (int i = 0; i < BITBOARD_WORDS; ++i)
-            out.b64[i] = b64[i] & x.b64[i];
-        return out;
-    }
-    constexpr Bitboard operator ^ (const Bitboard x) const {
-        Bitboard out;
-        for (int i = 0; i < BITBOARD_WORDS; ++i)
-            out.b64[i] = b64[i] ^ x.b64[i];
-        return out;
-    }
-    constexpr Bitboard operator + (const Bitboard x) const {
-        Bitboard out;
-        uint64_t carry = 0;
-        for (int i = BITBOARD_WORDS - 1; i >= 0; --i)
-        {
-            const uint64_t sum = b64[i] + x.b64[i];
-            out.b64[i] = sum + carry;
-            carry = (sum < b64[i]) || (carry && out.b64[i] == 0);
-        }
-        return out;
-    }
-    constexpr Bitboard operator - (const Bitboard x) const {
-        Bitboard out;
-        uint64_t borrow = 0;
-        for (int i = BITBOARD_WORDS - 1; i >= 0; --i)
-        {
-            const uint64_t sub = x.b64[i] + borrow;
-            out.b64[i] = b64[i] - sub;
-            borrow = (b64[i] < x.b64[i]) || (borrow && b64[i] == x.b64[i]);
-        }
-        return out;
-    }
-    constexpr Bitboard operator - (const int x) const { return *this - Bitboard(x); }
-    constexpr Bitboard operator * (const Bitboard) const { return Bitboard(0); }
-};
-constexpr int SQUARE_BITS = BOARD_SQUARES <= 256 ? 8 : BOARD_SQUARES <= 512 ? 9 : BOARD_SQUARES <= 1024 ? 10 : 11;
-#elif defined(LARGEBOARDS)
-#if defined(__GNUC__) && defined(IS_64BIT)
-typedef unsigned __int128 Bitboard;
-#else
-struct Bitboard {
-    uint64_t b64[2];
-
-    constexpr Bitboard() : b64 {0, 0} {}
-    constexpr Bitboard(uint64_t i) : b64 {0, i} {}
-    constexpr Bitboard(uint64_t hi, uint64_t lo) : b64 {hi, lo} {};
-
-    constexpr operator bool() const {
-        return b64[0] || b64[1];
-    }
-
-    constexpr operator long long unsigned () const {
-        return b64[1];
-    }
-
-    constexpr operator unsigned() const {
-        return b64[1];
-    }
-
-    constexpr Bitboard operator << (const unsigned int bits) const {
-        return Bitboard(  bits >= 64 ? b64[1] << (bits - 64)
-                        : bits == 0  ? b64[0]
-                        : ((b64[0] << bits) | (b64[1] >> (64 - bits))),
-                        bits >= 64 ? 0 : b64[1] << bits);
-    }
-
-    constexpr Bitboard operator >> (const unsigned int bits) const {
-        return Bitboard(bits >= 64 ? 0 : b64[0] >> bits,
-                          bits >= 64 ? b64[0] >> (bits - 64)
-                        : bits == 0  ? b64[1]
-                        : ((b64[1] >> bits) | (b64[0] << (64 - bits))));
-    }
-
-    constexpr Bitboard operator << (const int bits) const {
-        return *this << unsigned(bits);
-    }
-
-    constexpr Bitboard operator >> (const int bits) const {
-        return *this >> unsigned(bits);
-    }
-
-    constexpr bool operator == (const Bitboard y) const {
-        return (b64[0] == y.b64[0]) && (b64[1] == y.b64[1]);
-    }
-
-    constexpr bool operator != (const Bitboard y) const {
-        return !(*this == y);
-    }
-
-    inline Bitboard& operator |=(const Bitboard x) {
-        b64[0] |= x.b64[0];
-        b64[1] |= x.b64[1];
-        return *this;
-    }
-    inline Bitboard& operator &=(const Bitboard x) {
-        b64[0] &= x.b64[0];
-        b64[1] &= x.b64[1];
-        return *this;
-    }
-    inline Bitboard& operator ^=(const Bitboard x) {
-        b64[0] ^= x.b64[0];
-        b64[1] ^= x.b64[1];
-        return *this;
-    }
-
-    constexpr Bitboard operator ~ () const {
-        return Bitboard(~b64[0], ~b64[1]);
-    }
-
-    constexpr Bitboard operator - () const {
-        return Bitboard(-b64[0] - (b64[1] > 0), -b64[1]);
-    }
-
-    constexpr Bitboard operator | (const Bitboard x) const {
-        return Bitboard(b64[0] | x.b64[0], b64[1] | x.b64[1]);
-    }
-
-    constexpr Bitboard operator & (const Bitboard x) const {
-        return Bitboard(b64[0] & x.b64[0], b64[1] & x.b64[1]);
-    }
-
-    constexpr Bitboard operator ^ (const Bitboard x) const {
-        return Bitboard(b64[0] ^ x.b64[0], b64[1] ^ x.b64[1]);
-    }
-
-    constexpr Bitboard operator - (const Bitboard x) const {
-        return Bitboard(b64[0] - x.b64[0] - (b64[1] < x.b64[1]), b64[1] - x.b64[1]);
-    }
-
-    constexpr Bitboard operator - (const int x) const {
-        return *this - Bitboard(x);
-    }
-
-    inline Bitboard operator * (const Bitboard x) const {
-        uint64_t a_lo = (uint32_t)b64[1];
-        uint64_t a_hi = b64[1] >> 32;
-        uint64_t b_lo = (uint32_t)x.b64[1];
-        uint64_t b_hi = x.b64[1] >> 32;
-
-        uint64_t t1 = (a_hi * b_lo) + ((a_lo * b_lo) >> 32);
-        uint64_t t2 = (a_lo * b_hi) + (t1 & 0xFFFFFFFF);
-
-        return Bitboard(b64[0] * x.b64[1] + b64[1] * x.b64[0] + (a_hi * b_hi) + (t1 >> 32) + (t2 >> 32),
-                        (t2 << 32) + (a_lo * b_lo & 0xFFFFFFFF));
-   }
-};
-#endif
-constexpr int SQUARE_BITS = 7;
-#else
-typedef uint64_t Bitboard;
-constexpr int SQUARE_BITS = 6;
-#endif
+using NativeProfile = EngineProfile<BOARD_SQUARES, PIECE_TYPE_CAPACITY>;
+using Bitboard = NativeProfile::Bitboard;
+constexpr int SQUARE_BITS = NativeProfile::squareBits;
 
 inline uint64_t software_pext64(uint64_t b, uint64_t m) {
 
@@ -516,20 +283,22 @@ constexpr int MAX_MOVES = BASE_MAX_MOVES
 /// while MOVE_NONE and MOVE_NULL have the same origin and destination square.
 
 #define PIECE_TYPE_ENCODING_BITS (PIECE_TYPE_CAPACITY <= 64 ? 6 : PIECE_TYPE_CAPACITY <= 128 ? 7 : PIECE_TYPE_CAPACITY <= 256 ? 8 : 9)
-constexpr int PIECE_TYPE_BITS = PIECE_TYPE_ENCODING_BITS;
+constexpr int PIECE_TYPE_BITS = NativeProfile::pieceBits;
 constexpr int PIECE_COLOR_STRIDE = 1 << PIECE_TYPE_BITS;
 constexpr int PIECE_TYPE_MASK = PIECE_COLOR_STRIDE - 1;
-constexpr int PIECE_SET_WORDS = PIECE_TYPE_CAPACITY / 64;
+constexpr int PIECE_SET_WORDS = NativeProfile::PieceSet::WordCount;
 
 // Walling shares the extra-square payload with gating, even in gating=no
 // builds. Drops carry both the in-hand and placed type.
-constexpr int MOVE_TYPE_BITS = 4;
+constexpr int MOVE_TYPE_BITS = NativeProfile::moveTypeBits;
 #define MOVE_SQUARE_BITS (BOARD_SQUARES <= 64 ? 6 : BOARD_SQUARES <= 128 ? 7 : BOARD_SQUARES <= 256 ? 8 : BOARD_SQUARES <= 512 ? 9 : BOARD_SQUARES <= 1024 ? 10 : 11)
 #define WIDE_MOVES (3 * MOVE_SQUARE_BITS + 4 + PIECE_TYPE_ENCODING_BITS > 32 || 2 * MOVE_SQUARE_BITS + 4 + 2 * PIECE_TYPE_ENCODING_BITS > 32)
 constexpr int MOVE_PAYLOAD_BITS = std::max({2 * SQUARE_BITS + MOVE_TYPE_BITS + 2 * PIECE_TYPE_BITS,
                                           3 * SQUARE_BITS + MOVE_TYPE_BITS + PIECE_TYPE_BITS,
                                           WIDE_MOVES ? 4 * SQUARE_BITS + MOVE_TYPE_BITS + PIECE_TYPE_BITS + 1 : 0});
-using MoveStorage = std::conditional_t<MOVE_PAYLOAD_BITS <= 32, uint32_t, uint64_t>;
+using MoveStorage = NativeProfile::MoveStorage;
+static_assert(bool(WIDE_MOVES) == NativeProfile::wideMoves);
+static_assert(PIECE_TYPE_ENCODING_BITS == PIECE_TYPE_BITS && MOVE_SQUARE_BITS == SQUARE_BITS);
 
 enum Move : MoveStorage {
   MOVE_NONE,
@@ -721,55 +490,7 @@ enum Piece {
 };
 
 // Independent of board geometry; the 64-slot build remains a single word.
-struct PieceSet {
-  std::array<uint64_t, PIECE_SET_WORDS> words;
-
-  constexpr explicit operator bool() const {
-    for (auto word : words)
-        if (word) return true;
-    return false;
-  }
-  constexpr int count() const {
-    int result = 0;
-    for (auto word : words)
-    {
-#if defined(__GNUC__)
-        result += __builtin_popcountll(word);
-#else
-        word -= (word >> 1) & 0x5555555555555555ULL;
-        word = (word & 0x3333333333333333ULL) + ((word >> 2) & 0x3333333333333333ULL);
-        word = (word + (word >> 4)) & 0x0F0F0F0F0F0F0F0FULL;
-        result += int((word * 0x0101010101010101ULL) >> 56);
-#endif
-    }
-    return result;
-  }
-  friend constexpr bool operator==(PieceSet a, PieceSet b) {
-    for (int i = 0; i < PIECE_SET_WORDS; ++i)
-        if (a.words[i] != b.words[i]) return false;
-    return true;
-  }
-  friend constexpr bool operator!=(PieceSet a, PieceSet b) { return !(a == b); }
-  friend constexpr PieceSet operator~(PieceSet a) {
-    for (auto& word : a.words) word = ~word;
-    return a;
-  }
-  constexpr PieceSet& operator|=(PieceSet b) {
-    for (int i = 0; i < PIECE_SET_WORDS; ++i) words[i] |= b.words[i];
-    return *this;
-  }
-  constexpr PieceSet& operator&=(PieceSet b) {
-    for (int i = 0; i < PIECE_SET_WORDS; ++i) words[i] &= b.words[i];
-    return *this;
-  }
-  constexpr PieceSet& operator^=(PieceSet b) {
-    for (int i = 0; i < PIECE_SET_WORDS; ++i) words[i] ^= b.words[i];
-    return *this;
-  }
-  friend constexpr PieceSet operator|(PieceSet a, PieceSet b) { return a |= b; }
-  friend constexpr PieceSet operator&(PieceSet a, PieceSet b) { return a &= b; }
-  friend constexpr PieceSet operator^(PieceSet a, PieceSet b) { return a ^= b; }
-};
+using PieceSet = NativeProfile::PieceSet;
 
 constexpr PieceSet piece_set(PieceType pt) {
   PieceSet result = {};
