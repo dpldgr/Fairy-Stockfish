@@ -116,20 +116,6 @@ profile requires hardware PEXT. The 192- and 256-cell profiles use ray attacks.
 The same options work with the `build` target for the engine. Add `all=yes`
 to include Duck and Amazons.
 
-The experimental bundled decoder links the 64/64, 128/128, 192/192 and
-256/256 profiles into one library:
-
-```sh
-make -C src -j4 dll_templated COMP=mingw ARCH=x86-64-bmi2
-python tests/replay_bundle.py src/fsf-replay.dll
-```
-
-The dispatcher picks the smallest compatible backend at replay open. The
-engine builds have separate namespaces and state. Each backend retains its
-one-variant-per-library-instance restriction, so the bundle can keep
-different variants open on different backends. In the trainer pipeline, pass
-the bundled DLL explicitly with `--ckpt-delta-library`.
-
 
 Board dimensions are compile-time settings, with a maximum area of 384 cells.
 For example, a portable 19x19 executable with 128 total piece-type slots:

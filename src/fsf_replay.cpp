@@ -14,15 +14,12 @@
 #include <limits>
 #include <filesystem>
 #include <fstream>
-#include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
-#ifdef FSF_REPLAY_BACKEND
-#define REPLAY_EXPORT
-#elif defined(_WIN32)
+#ifdef _WIN32
 #define REPLAY_EXPORT __declspec(dllexport)
 #else
 #define REPLAY_EXPORT __attribute__((visibility("default")))
@@ -82,19 +79,10 @@ struct Engine {
         const auto found = variants.find(name);
         if (found == variants.end() || found->second->twoBoards)
             throw std::invalid_argument("FSF replay needs a supported single-board variant");
+        variant = name;
         UCI::init_variant(found->second);
         PSQT::init(found->second);
         return found->second;
-    }
-
-    void reset() {
-        variants.clear_all();
-        pieceMap.clear_all();
-        Endgames::maps.first.clear();
-        Endgames::maps.second.clear();
-        config.clear();
-        variant.clear();
-        ready = false;
     }
 
     ~Engine() {
@@ -200,25 +188,15 @@ struct Replay {
 };
 } // namespace
 
-#ifdef FSF_REPLAY_BACKEND
-namespace Stockfish::ReplayAPI {
-#else
 extern "C" {
 REPLAY_EXPORT unsigned binz_replay_abi() { return training_data::replay_abi; }
-#endif
 
 REPLAY_EXPORT void *binz_replay_open(const char *name, const char *path, unsigned files, unsigned ranks,
                                     unsigned types, unsigned kings, char *error, std::size_t capacity) {
-    auto& backend = engine();
-    std::unique_lock lock(backend.mutex, std::defer_lock);
     try {
-        lock.lock();
-        auto replay = std::make_unique<Replay>(backend.get(name, path, files, ranks), files, ranks, types, kings);
-        backend.variant = name;
-        return replay.release();
+        const std::lock_guard lock(engine().mutex);
+        return new Replay(engine().get(name, path, files, ranks), files, ranks, types, kings);
     } catch (const std::exception &e) {
-        if (lock.owns_lock() && backend.variant.empty())
-            backend.reset();
         std::snprintf(error, capacity, "%s", e.what());
         return nullptr;
     }

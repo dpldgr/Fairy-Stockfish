@@ -50,5 +50,3 @@ src/*.txt
 /src/fsf-bb*-*.dll
 /src/fsf-bb*-*.so
 /src/fsf-bb*-*.dylib
-/src/fsf-replay.dll
-/src/fsf-replay.dylib
