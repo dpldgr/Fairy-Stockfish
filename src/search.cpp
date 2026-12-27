@@ -2095,6 +2095,10 @@ void MainThread::report_pv(const Position& pos, Depth depth, Value alpha, Value 
 }
 
 void MainThread::report_currmove(const Position& pos, Move move, Depth depth, size_t moveNumber) {
+#ifdef USE_ZSTD
+  if (Limits.training)
+      return;
+#endif
   std::ostringstream ss;
   ss << "info depth " << depth
      << " currmove " << UCI::move(pos, move)
@@ -2109,6 +2113,10 @@ void MainThread::report_currmove(const Position& pos, Move move, Depth depth, si
 /// to detect when we are out of available time and thus stop the search.
 
 void MainThread::check_time() {
+#ifdef USE_ZSTD
+  if (Limits.training)
+      return;
+#endif
 
   if (--callsCnt > 0)
       return;
@@ -2323,5 +2331,175 @@ void Tablebases::rank_root_moves(Position& pos, Search::RootMoves& rootMoves) {
             m.tbRank = 0;
     }
 }
+
+#ifdef USE_ZSTD
+namespace Search {
+
+void prepare_training_search() {
+  Limits = LimitsType{};
+  Limits.training = true;
+  Limits.infinite = true;
+  // Root tablebase ranking changes global state. Training searches run independently.
+  TB::Cardinality = 0;
+  Threads.stop = Threads.abort = false;
+  Threads.increaseDepth = true;
+}
+
+static bool init_training_search(Position& pos, Stack* ss) {
+  std::memset(ss - 7, 0, 10 * sizeof(Stack));
+
+  auto* th = pos.this_thread();
+  th->rootDepth = th->completedDepth = th->selDepth = th->nmpMinPly = 0;
+  th->nodes = th->bestMoveChanges = 0;
+  th->ttHitAverage = TtHitAverageWindow * TtHitAverageResolution / 2;
+  th->trend = SCORE_ZERO;
+
+#if USE_CONTINUATION_HISTORY
+  for (int i = 1; i <= 7; ++i)
+      (ss - i)->continuationHistory = &th->continuationHistory[0][0][NO_PIECE][0];
+#endif
+  for (int i = 0; i <= MAX_PLY + 2; ++i)
+      (ss + i)->ply = i;
+
+  th->rootMoves.clear();
+  for (const auto& move : MoveList<LEGAL>(pos))
+      th->rootMoves.emplace_back(move);
+  return !th->rootMoves.empty();
+}
+
+// Fixed-depth search for one worker, with an optional node budget and MultiPV.
+  std::pair<Value, std::vector<Move>> training_search(Position& pos, int depth, size_t multiPV, uint64_t nodesLimit)
+  {
+    std::vector<Move> pvs;
+
+    if (depth < 0)
+      return std::pair<Value, std::vector<Move>>(Eval::evaluate(pos), std::vector<Move>());
+
+    Stack stack[MAX_PLY + 10], * ss = stack + 7;
+    Move pv[MAX_PLY + 1];
+
+    if (!init_training_search(pos, ss))
+      return {};
+
+    ss->pv = pv;
+    if (depth == 0)
+    {
+      if (pos.is_optional_game_end())
+        return {VALUE_DRAW, {}};
+
+      // Prevent a previous deep search from replacing a quiescence score.
+      TranspositionTable::disabled_in_thread = true;
+      const Value value = Stockfish::qsearch<PV>(pos, ss, -VALUE_INFINITE, VALUE_INFINITE, 0);
+      TranspositionTable::disabled_in_thread = false;
+      return {value, {}};
+    }
+
+    // Initialize the variables related to this_thread
+    auto th = pos.this_thread();
+    auto& rootDepth = th->rootDepth;
+    auto& pvIdx = th->pvIdx;
+    auto& pvLast = th->pvLast;
+    auto& rootMoves = th->rootMoves;
+    auto& completedDepth = th->completedDepth;
+    auto& selDepth = th->selDepth;
+
+     // A function to search the top N of this stage as best move
+
+     // Do not exceed the number of moves in this situation
+    multiPV = std::min(multiPV, rootMoves.size());
+
+     // If you do not multiply the node limit by the value of MultiPV, you will not be thinking about the same node for one candidate hand when you fix the depth and have MultiPV.
+    nodesLimit *= multiPV;
+
+    Value alpha = -VALUE_INFINITE;
+    Value beta = VALUE_INFINITE;
+    Value delta = -VALUE_INFINITE;
+    Value bestValue = -VALUE_INFINITE;
+
+    while ((rootDepth += 1) <= depth
+      // exit this loop even if the node limit is exceeded
+      // The number of search nodes is passed in the argument of this function.
+      && !(nodesLimit /* limited nodes */ && th->nodes.load(std::memory_order_relaxed) >= nodesLimit)
+      )
+    {
+      for (RootMove& rm : rootMoves)
+        rm.previousScore = rm.score;
+
+      size_t pvFirst = 0;
+      pvLast = 0;
+
+      // MultiPV loop. We perform a full root search for each PV line
+      for (pvIdx = 0; pvIdx < multiPV && !Threads.stop; ++pvIdx)
+      {
+        if (pvIdx == pvLast)
+        {
+          pvFirst = pvLast;
+          for (pvLast++; pvLast < rootMoves.size(); pvLast++)
+            if (rootMoves[pvLast].tbRank != rootMoves[pvFirst].tbRank)
+              break;
+        }
+
+        // selDepth output with USI info for each depth and PV line
+        selDepth = 0;
+
+        // Switch to aspiration search for depth 5 and above.
+        if (rootDepth >= 4)
+        {
+            Value prev = rootMoves[pvIdx].previousScore;
+            delta = Value(17);
+            alpha = std::max(prev - delta,-VALUE_INFINITE);
+            beta  = std::min(prev + delta, VALUE_INFINITE);
+        }
+
+        while (true)
+        {
+          Depth adjustedDepth = std::max(1, rootDepth);
+          bestValue = Stockfish::search<Root>(pos, ss, alpha, beta, adjustedDepth, false);
+
+          stable_sort(rootMoves.begin() + pvIdx, rootMoves.end());
+
+          // Expand aspiration window for fail low/high.
+          // However, if it is the value specified by the argument, it will be treated as fail low/high and break.
+          if (bestValue <= alpha)
+          {
+            beta = (alpha + beta) / 2;
+            alpha = std::max(bestValue - delta, -VALUE_INFINITE);
+          }
+          else if (bestValue >= beta)
+          {
+            beta = std::min(bestValue + delta, VALUE_INFINITE);
+          }
+          else
+            break;
+
+          delta += delta / 4 + 5;
+          assert(-VALUE_INFINITE <= alpha && beta <= VALUE_INFINITE);
+
+        }
+
+        stable_sort(rootMoves.begin(), rootMoves.begin() + pvIdx + 1);
+
+      } // multi PV
+
+      completedDepth = rootDepth;
+    }
+
+    // Pass PV_is(ok) to eliminate this PV, there may be NULL_MOVE in the middle.
+    // MOVE_WIN has never been thrust. (For now)
+    for (Move move : rootMoves[0].pv)
+    {
+      if (!is_ok(move))
+        break;
+      pvs.push_back(move);
+    }
+
+
+    // Considering multiPV, the score of rootMoves[0] is returned as bestValue.
+    bestValue = rootMoves[0].score;
+
+    return {bestValue, std::move(pvs)};
+  }
+} // namespace Search
+#endif
 
 } // namespace Stockfish

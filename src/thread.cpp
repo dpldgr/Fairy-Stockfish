@@ -88,6 +88,16 @@ void Thread::start_searching() {
 }
 
 
+#ifdef USE_ZSTD
+void Thread::start_job(const std::function<void(Thread&)>& work) {
+  std::lock_guard<std::mutex> lk(mutex);
+  assert(!searching);
+  job = &work;
+  searching = true;
+  cv.notify_one();
+}
+#endif
+
 /// Thread::wait_for_search_finished() blocks on the condition variable
 /// until the thread has finished searching.
 
@@ -129,6 +139,14 @@ void Thread::idle_loop() {
 
       lk.unlock();
 
+#ifdef USE_ZSTD
+      if (job)
+      {
+          (*job)(*this);
+          job = nullptr;
+          continue;
+      }
+#endif
       search();
   }
 }

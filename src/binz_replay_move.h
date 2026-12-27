@@ -4,6 +4,7 @@
 #include "position.h"
 #include "variant.h"
 
+#include <algorithm>
 #include <array>
 #include <string>
 #include <utility>
@@ -37,7 +38,7 @@ class ReplayMoveCodec {
     }
 
 public:
-    explicit ReplayMoveCodec(const Variant& rules)
+    explicit ReplayMoveCodec(const Variant& rules, unsigned minimum_bits = 1)
         : files(unsigned(rules.maxFile) + 1), ranks(unsigned(rules.maxRank) + 1) {
         std::vector<std::pair<std::string, PieceType>> pieces;
         for (auto types = rules.pieceTypes; types;) {
@@ -49,9 +50,9 @@ public:
             piece_ids[entry.second] = native_pieces.size();
             native_pieces.push_back(entry.second);
         }
-        const auto square_bits = std::max(2u, binz_wire::bit_width(files * ranks - 1));
-        descriptor = ((square_bits - 1) << 4)
-                   | (binz_wire::bit_width(unsigned(native_pieces.size() - 1)) - 1);
+        const auto square_bits = std::max({2u, minimum_bits, binz_wire::bit_width(files * ranks - 1)});
+        const auto piece_bits = std::max(minimum_bits, binz_wire::bit_width(unsigned(native_pieces.size() - 1)));
+        descriptor = ((square_bits - 1) << 4) | (piece_bits - 1);
     }
 
     unsigned widths() const { return descriptor; }

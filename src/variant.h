@@ -424,6 +424,11 @@ struct Variant {
   std::string nnueAlias = "";
   PieceType nnueKing = KING;
   int nnueDimensions;
+  int nnueKingSquare;
+
+  int nnue_piece_index(PieceType pt) const {
+      return pieceSquareIndex[WHITE][make_piece(WHITE, pt)] / (2 * (maxFile + 1) * (maxRank + 1));
+  }
   bool nnueUsePockets;
   int pieceSquareIndex[COLOR_NB][PIECE_NB];
   int pieceHandIndex[COLOR_NB][PIECE_NB];

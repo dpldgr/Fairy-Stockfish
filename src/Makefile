@@ -45,9 +45,24 @@ SRCS = benchmark.cpp bitbase.cpp bitboard.cpp endgame.cpp evaluate.cpp main.cpp 
 	partner.cpp parser.cpp piece.cpp variant.cpp xboard.cpp \
 	nnue/features/half_ka_v2_variants.cpp
 
-OBJS = $(notdir $(SRCS:.cpp=.o))
+# Optional training tools are linked into the executable.
+ifeq ($(binz),yes)
+	DATAGEN_SRCS = tools/training_data_generator.cpp tools/opening_book.cpp \
+		tools/sfen_packer.cpp tools/binz_sfen_stream.cpp
+	ZSTD_CFLAGS ?= $(shell pkg-config --cflags libzstd)
+	ZSTD_LIBS ?= $(shell pkg-config --libs libzstd)
+	DATAGEN_FLAGS = -DUSE_ZSTD -I. $(ZSTD_CFLAGS)
+	ifeq ($(largedata),yes)
+		DATAGEN_FLAGS += -DDATA_SIZE=1024
+	else
+		DATAGEN_FLAGS += -DDATA_SIZE=512
+	endif
+endif
 
-VPATH = syzygy:nnue:nnue/features
+DATAGEN_OBJS = $(notdir $(DATAGEN_SRCS:.cpp=.o))
+OBJS = $(notdir $(SRCS:.cpp=.o)) $(DATAGEN_OBJS)
+
+VPATH = syzygy:nnue:nnue/features:tools
 
 ### Establish the operating system name
 KERNEL = $(shell uname -s)
@@ -841,6 +856,8 @@ else
 	@echo "make build ARCH=x86-64 COMP=gcc largeboards=yes"
 	@echo "make dll_decompressor ARCH=x86-64-bmi2 board_files=9 board_ranks=14 piece_slots=64"
 	@echo "make dll_decompressor COMP=mingw ARCH=x86-64-bmi2 runtime_bb_geometry=yes bitboard_size=128 piece_slots=64"
+	@echo "binz=yes: include the training data generator (requires libzstd)"
+	@echo "largedata=yes: enable 1024-bit packed SFEN records for datagen"
 	@echo "runtime_bb_geometry=no (default): fixed board with board_files and board_ranks"
 	@echo "For a fixed board, bitboard_size=64/128/192/256 can set the capacity instead"
 	@echo "runtime_bb_geometry=yes: up to 16 files and ranks within bitboard_size"
@@ -893,7 +910,7 @@ clean: objclean profileclean
 	@rm -rf .dll-decompressor
 	@rm -f libbinz_replay.so libbinz_replay.dylib libbinz_replay.dll fsf-bb*-*.so fsf-bb*-*.dylib fsf-bb*-*.dll
 	@rm -f fsf-*-p*.so fsf-*-p*.dylib fsf-*-p*.dll
-	@rm -f .depend .build-config .build-config.tmp *~ core
+	@rm -f .depend .build-config .build-config.tmp *.d *~ core
 
 # evaluation network (nnue)
 net:
@@ -1024,17 +1041,19 @@ mate_table.o: mate_table.h mate_table_storage.h mate_table_two.h mate_table_four
 mate_table_export.o: mate_table_export.h mate_table_bin.h compact_training_record.h
 
 $(EXE): $(OBJS)
-	+$(CXX) -o $@ $(OBJS) $(LDFLAGS)
+	+$(CXX) -o $@ $(OBJS) $(LDFLAGS) $(if $(DATAGEN_SRCS),$(ZSTD_LIBS))
 
 # Objects from different type capacities, board geometries or feature flags
 # must never be mixed. Only change the stamp's mtime when configuration changes.
 .PHONY: FORCE
 FORCE:
 .build-config: FORCE
-	@printf '%s\n' $(call shell_quote,$(CXX) $(CXXFLAGS) | $(LDFLAGS)) > $@.tmp
+	@printf '%s\n' $(call shell_quote,$(CXX) $(CXXFLAGS) $(DATAGEN_FLAGS) | $(LDFLAGS) $(if $(DATAGEN_SRCS),$(ZSTD_LIBS))) > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 
 $(OBJS): .build-config
+$(OBJS): private CXXFLAGS += $(DATAGEN_FLAGS)
+$(DATAGEN_OBJS): private CXXFLAGS += -MMD -MP
 
 # The library has its own objects so PIC, visibility and board flags cannot mix
 # with an executable build. It uses the same engine sources and compiler options.
@@ -1113,5 +1132,10 @@ icc-profile-use:
 
 .depend:
 	-@$(CXX) $(DEPENDFLAGS) -MM $(SRCS) > $@ 2> /dev/null
+
+ifeq ($(binz),yes)
+uci.o: tools/training_data_generator.h
+-include $(DATAGEN_OBJS:.o=.d)
+endif
 
 -include .depend

@@ -20,6 +20,11 @@
 #include <cassert>
 #include <cmath>
 #include <iomanip>
+#ifdef USE_ZSTD
+#include <fstream>
+
+#include "tools/training_data_generator.h"
+#endif
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -410,6 +415,165 @@ namespace {
     }
   }
 
+#ifdef USE_ZSTD
+  void write_trainer_piece_values(ostream& out, const Variant& variant, bool json) {
+    bool first = true;
+    for (PieceSet ps = variant.pieceTypes; ps;)
+    {
+        PieceType pt = pop_lsb(ps);
+        if (pt == variant.nnueKing)
+            continue;
+        if (json)
+        {
+            const Value value = PieceValue[MG][pt];
+            out << (first ? "\n" : ",\n") << "    \"" << variant.nnue_piece_index(pt) + 1
+                << "\": " << value;
+            first = false;
+        }
+        else
+            out << "  " << variant.nnue_piece_index(pt) + 1 << ": " << PieceValue[MG][pt] << ",\n";
+    }
+    if (json && !first)
+        out << '\n' << "  ";
+    out << "}\n";
+  }
+
+  void write_trainer_config_json(ostream& out, const Variant& variant) {
+    out << "{\n"
+        << "  \"RANKS\": " << variant.maxRank + 1 << ",\n"
+        << "  \"FILES\": " << variant.maxFile + 1 << ",\n"
+        << "  \"KING_SQUARES\": " << variant.nnueKingSquare << ",\n"
+        << "  \"PIECE_TYPES\": " << popcount(variant.pieceTypes) << ",\n"
+        << "  \"PIECE_COUNT\": " << variant.nnueMaxPieces << ",\n"
+        << "  \"USE_POCKETS\": " << (variant.nnueUsePockets ? "true" : "false") << ",\n"
+        << "  \"PIECE_VALUES\": {";
+    write_trainer_piece_values(out, variant, true);
+    out << "}\n";
+  }
+
+  // trainer_config <variant> [format legacy|json] [directory]
+  void write_trainer_config(istringstream& is) {
+    string variant = Options["UCI_Variant"];
+    string path, format = "legacy";
+    is >> variant;
+    std::getline(is >> std::ws, path);
+    istringstream options(path);
+    string token;
+    if (options >> token && token == "format")
+    {
+        if (!(options >> format) || (format != "legacy" && format != "json"))
+        {
+            std::cerr << "trainer_config format must be legacy or json" << std::endl;
+            return;
+        }
+        path.clear();
+        std::getline(options >> std::ws, path);
+    }
+    path.erase(path.find_last_not_of(" \t\n\r\f\v") + 1);
+
+    if (variant != string(Options["UCI_Variant"]))
+    {
+        Threads.stop = true;
+        Threads.main()->wait_for_search_finished();
+        Options["UCI_Variant"] = variant;
+    }
+    auto entry = variants.find(variant);
+    if (entry == variants.end() || variant != string(Options["UCI_Variant"]))
+    {
+        std::cerr << "Unknown variant for trainer_config: " << variant << std::endl;
+        return;
+    }
+    const Variant* v = entry->second;
+    std::cerr << "Writing config for variant " + variant << std::endl;
+
+    const int dataSize = (v->maxFile + 1) * (v->maxRank + 1) + v->nnueMaxPieces * 5
+                        + popcount(v->pieceTypes) * 2 * 5 + 50 > 512 ? 1024 : 512;
+
+    if (dataSize > DATA_SIZE)
+        std::cerr << std::endl << "Warning: Recommended training data size " << dataSize
+                  << " not compatible with current version. "
+                  << "Please recompile with largedata=yes" << std::endl << std::endl;
+
+    if (format == "json")
+    {
+        if (path.empty())
+        {
+            write_trainer_config_json(std::cout, *v);
+            std::cout << std::flush;
+            return;
+        }
+
+        const string filename = path + "/variant.json";
+        ofstream output(filename);
+        if (!output)
+        {
+            std::cerr << "Could not open " << filename << " for writing" << std::endl;
+            return;
+        }
+        write_trainer_config_json(output, *v);
+        output.close();
+        if (!output)
+            std::cerr << "Could not finish writing " << filename << std::endl;
+        else
+            std::cerr << "Wrote " << filename << std::endl;
+        return;
+    }
+
+    ostream* varianth = &std::cerr;
+    ostream* variantpy = &std::cerr;
+    ofstream out1;
+    ofstream out2;
+    if (!path.empty())
+    {
+        out1.open(path + "/variant.h");
+        out2.open(path + "/variant.py");
+        if (out1.is_open())
+            varianth = &out1;
+        if (out2.is_open())
+            variantpy = &out2;
+    }
+
+    if (out1.is_open())
+        std::cerr << "Writing variant.h to " << path << std::endl;
+    else
+        std::cerr << "---------------- variant.h ---------------------" << std::endl;
+    *varianth
+    << "#define FILES " << v->maxFile + 1 << std::endl
+    << "#define RANKS " << v->maxRank + 1 << std::endl
+    << "#define PIECE_TYPES " << popcount(v->pieceTypes) << std::endl
+    << "#define PIECE_COUNT " << v->nnueMaxPieces << std::endl
+    << "#define POCKETS " << (v->nnueUsePockets ? "true" : "false") << std::endl
+    << "#define KING_SQUARES " << v->nnueKingSquare << std::endl
+    << "#define HAS_KING " << (v->nnueKing != NO_PIECE_TYPE ? 1 : 0) << std::endl
+    << "#define DATA_SIZE " << DATA_SIZE << std::endl;
+
+    if (out1.is_open()) {
+        out1.close();
+    }
+
+    if (out2.is_open())
+        std::cerr << "Writing variant.py to " << path << std::endl;
+    else
+        std::cerr << "---------------- variant.py --------------------" << std::endl;
+    *variantpy
+    << "RANKS = " << v->maxRank + 1 << std::endl
+    << "FILES = " << v->maxFile + 1 << std::endl
+    << "SQUARES = RANKS * FILES" << std::endl
+    << "KING_SQUARES = " << v->nnueKingSquare << std::endl
+    << "PIECE_TYPES = " << popcount(v->pieceTypes) << std::endl
+    << "PIECES = 2 * PIECE_TYPES" << std::endl
+    << "USE_POCKETS = " << (v->nnueUsePockets ? "True" : "False") << std::endl
+    << "POCKETS = 2 * FILES if USE_POCKETS else 0" << std::endl
+    << std::endl
+    << "PIECE_VALUES = {" << std::endl;
+    write_trainer_piece_values(*variantpy, *v, false);
+
+    if (out2.is_open()) {
+        out2.close();
+    }
+  }
+#endif
+
 } // namespace
 
 
@@ -599,6 +763,24 @@ void UCI::loop(int argc, char* argv[]) {
       }
       else if (token == "load")     { load(is); argc = 1; } // continue reading stdin
       else if (token == "check")    load(is, true);
+#ifdef USE_ZSTD
+      else if (token == "trainer_config")
+      {
+#ifndef FSF_VARIANT_STRIDE
+          const string previousVariant = Options["UCI_Variant"];
+#endif
+          write_trainer_config(is);
+#ifndef FSF_VARIANT_STRIDE
+          if (previousVariant != string(Options["UCI_Variant"]))
+          {
+              banmoves.clear();
+              std::istringstream start("startpos");
+              position(pos, start, states, &rootRepetition);
+          }
+#endif
+      }
+      else if (token == "generate_training_data") Tools::generate_training_data(is);
+#endif
       // UCI-Cyclone omits the "position" keyword
       else if (token == "fen" || token == "startpos")
       {
@@ -616,7 +798,11 @@ void UCI::loop(int argc, char* argv[]) {
           sync_cout << "Unknown command: " << cmd << sync_endl;
 
 #ifdef FSF_VARIANT_STRIDE
-      if ((token == "setoption" || token == "load")
+      if ((token == "setoption" || token == "load"
+#ifdef USE_ZSTD
+           || token == "trainer_config"
+#endif
+          )
           && (previousGeometry != stride_revision() || previousVariant != string(Options["UCI_Variant"])))
       {
           banmoves.clear();

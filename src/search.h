@@ -102,12 +102,21 @@ struct LimitsType {
   int64_t nodes;
   int rootRepetitionCount = 0;
   Value mandatoryResult = VALUE_NONE;
+#ifdef USE_ZSTD
+  bool training = false;
+#endif
 };
 
 extern LimitsType Limits;
 
 void init();
 void clear();
+
+#ifdef USE_ZSTD
+void prepare_training_search();
+std::pair<Value, std::vector<Move>> training_search(Position& pos, int depth,
+                                                  size_t multiPV = 1, uint64_t nodesLimit = 0);
+#endif
 
 } // namespace Search
 

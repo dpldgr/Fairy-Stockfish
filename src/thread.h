@@ -19,6 +19,10 @@
 #ifndef THREAD_H_INCLUDED
 #define THREAD_H_INCLUDED
 
+#ifdef USE_ZSTD
+#include <functional>
+#endif
+
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
@@ -45,6 +49,9 @@ class Thread {
   std::condition_variable cv;
   size_t idx;
   bool exit = false, searching = true; // Set before starting std::thread
+#ifdef USE_ZSTD
+  const std::function<void(Thread&)>* job = nullptr;
+#endif
   NativeThread stdThread;
 
 public:
@@ -54,6 +61,9 @@ public:
   void clear();
   void idle_loop();
   void start_searching();
+#ifdef USE_ZSTD
+  void start_job(const std::function<void(Thread&)>& work);
+#endif
   void wait_for_search_finished();
   size_t id() const { return idx; }
 
