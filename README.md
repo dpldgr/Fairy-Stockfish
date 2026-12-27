@@ -109,7 +109,7 @@ Build a Windows DLL from the repository root:
 make -C src -j dll_decompressor COMP=mingw ARCH=x86-64-bmi2 bitboard_size=192 piece_slots=128
 ```
 
-The output is `src/fsf-bb192-128.dll`. Runtime profiles select the variant's
+The output is `src/fsf-b192-p128.dll`. Runtime profiles select the variant's
 geometry when the decoder opens it. The 128-cell profile requires hardware
 PEXT. The 192- and 256-cell profiles use ray attacks.
 
@@ -120,13 +120,17 @@ The standard 64-cell profile uses a fixed 8×8 layout. To build the runtime
 make -C src -j dll_decompressor COMP=mingw ARCH=x86-64-bmi2 bitboard_size=64 piece_slots=64 variant_stride=yes
 ```
 
-This produces `src/fsf-bb64-64-generic.dll`. Pass that path explicitly with
-`--ckpt-delta-library` when using the trainer pipeline. The runtime 64-cell
-profile keeps a single 64-bit bitboard, pads internal dimensions to at least
-four, and uses blocker extraction with hardware PEXT when available.
+This produces `src/fsf-b64-p64.dll`. With `variant_stride=no` (the default for
+64 cells), the output is `src/fsf-8x8-p64.dll`.
 
-The same options work with the `build` target for the engine. Add `all=yes`
-to include Duck and Amazons.
+Runtime profiles use `fsf-b<bits>-p<slots>`. Fixed profiles use
+`fsf-<files>x<ranks>-p<slots>`. Names reflect the compiled dimensions and the
+rounded slot count. The Windows `build` target uses the same names with
+`.exe`. Pass `EXE=...` to override the executable name.
+
+The runtime 64-cell profile keeps a single 64-bit bitboard, pads internal
+dimensions to at least four, and uses blocker extraction with hardware PEXT
+when available. Add `all=yes` to include Duck and Amazons.
 
 
 Board dimensions are compile-time settings, with a maximum area of 384 cells.

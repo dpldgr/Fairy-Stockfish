@@ -21,7 +21,7 @@
 
 ### Executable name
 ifeq ($(COMP),mingw)
-EXE = stockfish.exe
+EXE = $(FSF_ARTIFACT_NAME).exe
 else
 EXE = stockfish
 endif
@@ -406,11 +406,15 @@ endif
 endif
 
 ifeq ($(variant_stride),yes)
-	CXXFLAGS += -DFSF_VARIANT_STRIDE -DBOARD_FILES=16 -DBOARD_RANKS=16 -DBOARD_SQUARES=$(or $(bitboard_size),128)
+	profile_bits = $(or $(bitboard_size),128)
+	profile_board = b$(profile_bits)
+	CXXFLAGS += -DFSF_VARIANT_STRIDE -DBOARD_FILES=16 -DBOARD_RANKS=16 -DBOARD_SQUARES=$(profile_bits)
 	override precomputedmagics = no
 else
+	profile_board = $(board_files)x$(board_ranks)
 	CXXFLAGS += -DBOARD_FILES=$(board_files) -DBOARD_RANKS=$(board_ranks)
 endif
+FSF_ARTIFACT_NAME = fsf-$(profile_board)-p$(effective_piece_slots)
 
 # Use precomputed magics by default if pext is not available for non-8x8 boards.
 ifneq ($(filter-out 8x8 16x16,$(board_files)x$(board_ranks)),)
@@ -908,6 +912,7 @@ install:
 clean: objclean profileclean
 	@rm -rf .dll-decompressor
 	@rm -f libbinz_replay.so libbinz_replay.dylib libbinz_replay.dll fsf-bb*-*.so fsf-bb*-*.dylib fsf-bb*-*.dll
+	@rm -f fsf-*-p*.so fsf-*-p*.dylib fsf-*-p*.dll
 	@rm -f .depend .build-config .build-config.tmp *~ core
 
 # evaluation network (nnue)
@@ -953,8 +958,7 @@ profileclean:
 	@rm -rf profdir
 	@rm -f bench.txt *.gcda *.gcno ./syzygy/*.gcda ./nnue/*.gcda ./nnue/features/*.gcda *.s
 	@rm -f stockfish.profdata *.profraw
-	@rm -f stockfish.exe.lto_wrapper_args
-	@rm -f stockfish.exe.ltrans.out
+	@rm -f $(EXE).lto_wrapper_args $(EXE).ltrans.out
 	@rm -f ./-lstdc++.res
 
 default:
@@ -1053,8 +1057,7 @@ $(OBJS): .build-config
 
 # The library has its own objects so PIC, visibility and board flags cannot mix
 # with an executable build. It uses the same engine sources and compiler options.
-DLL_GEOMETRY_SUFFIX = $(if $(and $(filter 64,$(bitboard_size)),$(filter yes,$(variant_stride))),-generic)
-DLL_BUILD_DIR = .dll-decompressor$(if $(bitboard_size),/bb$(bitboard_size)-$(effective_piece_slots)$(DLL_GEOMETRY_SUFFIX))
+DLL_BUILD_DIR = .dll-decompressor/$(FSF_ARTIFACT_NAME)
 DLL_SRCS = $(filter-out main.cpp,$(SRCS)) fsf_replay.cpp
 DLL_OBJS = $(addprefix $(DLL_BUILD_DIR)/,$(DLL_SRCS:.cpp=.o))
 DLL_CXXFLAGS = $(CXXFLAGS) -DNNUE_EMBEDDING_OFF -fvisibility=hidden -fvisibility-inlines-hidden
@@ -1070,7 +1073,7 @@ else
 	endif
 endif
 
-DLL_NAME = $(if $(bitboard_size),fsf-bb$(bitboard_size)-$(effective_piece_slots)$(DLL_GEOMETRY_SUFFIX),libbinz_replay)$(DLL_SUFFIX)
+DLL_NAME = $(FSF_ARTIFACT_NAME)$(DLL_SUFFIX)
 
 dll_decompressor: $(DLL_NAME)
 
