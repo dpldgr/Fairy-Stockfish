@@ -543,6 +543,7 @@ struct Variant {
       return this;
   }
 
+  int count_starting_pieces() const;
   Variant* conclude();
   void resolve_promotion_rules();
   void resolve_drop_regions();

@@ -127,6 +127,24 @@ namespace {
       return best;
   }
 
+  size_t read_promoted_symbol(std::istream& is, const Variant* v, Piece& unpromoted) {
+      const auto start = is.tellg();
+      unsigned char base;
+      if (is >> base)
+      {
+          const auto idx = read_piece_symbol(is, base, v);
+          if (idx != std::string::npos && v->promotedPieceType[type_of(Piece(idx))])
+          {
+              unpromoted = Piece(idx);
+              return make_piece(color_of(unpromoted), v->promotedPieceType[type_of(unpromoted)]);
+          }
+      }
+      is.clear();
+      is.seekg(start);
+      unpromoted = NO_PIECE;
+      return read_piece_symbol(is, '+', v);
+  }
+
   // Multi-character variants use complete comma-separated hand entries, just
   // like their board fields. Never split RR heuristically into R + R.
   template<typename Add>
@@ -167,6 +185,29 @@ namespace {
       }
   }
 
+}
+
+int Variant::count_starting_pieces() const {
+    std::istringstream fen(startFen);
+    fen >> std::noskipws;
+    int count = 0;
+    unsigned char token;
+    while ((fen >> token) && !isspace(token))
+    {
+        if (token == '[')
+        {
+            read_hand(fen, this, false, [&](Piece, unsigned quantity) { count += quantity; });
+            break;
+        }
+        if (token == '+')
+        {
+            Piece unpromoted;
+            count += read_promoted_symbol(fen, this, unpromoted) != std::string::npos;
+        }
+        else if (isalpha(token))
+            count += read_piece_symbol(fen, token, this) != std::string::npos;
+    }
+    return count;
 }
 
 
@@ -598,24 +639,11 @@ Position& Position::set(const Variant* v, const string& fenStr, bool isChess960,
       // reload preserves both the promoted flag and the original piece.
       else if (token == '+')
       {
-          auto start = ss.tellg();
-          unsigned char base;
-          if ((ss >> base)
-              && (idx = read_piece_symbol(ss, base, var)) != string::npos
-              && promoted_piece_type(type_of(Piece(idx))))
+          Piece unpromoted;
+          if ((idx = read_promoted_symbol(ss, var, unpromoted)) != string::npos)
           {
-              put_piece(make_piece(color_of(Piece(idx)), promoted_piece_type(type_of(Piece(idx)))), sq, true, Piece(idx));
+              put_piece(Piece(idx), sq, true, unpromoted);
               ++sq;
-          }
-          else
-          {
-              ss.clear();
-              ss.seekg(start);
-              if ((idx = read_piece_symbol(ss, token, var)) != string::npos)
-              {
-                  put_piece(Piece(idx), sq, true);
-                  ++sq;
-              }
           }
       }
       else if ((idx = read_piece_symbol(ss, token, var)) != string::npos)

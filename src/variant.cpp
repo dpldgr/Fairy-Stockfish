@@ -3438,18 +3438,7 @@ Variant* Variant::conclude() {
         kingSquareIndex[SQ(FILE_A, RANK_1)] = nnueKingSquare++ * nnuePieceIndices;
     nnueDimensions = nnueKingSquare * nnuePieceIndices;
 
-    // Determine maximum piece count
-    std::istringstream ss(startFen);
-    ss >> std::noskipws;
-    unsigned char token;
-    nnueMaxPieces = 0;
-    while ((ss >> token) && !isspace(token))
-    {
-        if (pieceToChar.find(token) != std::string::npos || pieceToCharSynonyms.find(token) != std::string::npos)
-            nnueMaxPieces++;
-    }
-    if (twoBoards)
-        nnueMaxPieces *= 2;
+    nnueMaxPieces = count_starting_pieces() * (twoBoards ? 2 : 1);
 
 #endif
 
