@@ -60,8 +60,12 @@ public:
     static unsigned classify(const Position& pos, Move move) {
         using namespace binz_wire;
         const auto native = type_of(move);
-        if (native != SPECIAL)
+        if (native < SPECIAL)
             return unsigned(native) >> (2 * SQUARE_BITS);
+        if (native == LION)
+            return lion;
+        if (native != SPECIAL)
+            return kind_mask + 1;
         if (from_sq(move) != to_sq(move))
             return type_of(pos.piece_on(from_sq(move))) == KING ? cambodian_king : cambodian_fers;
         return pos.wall_or_move() ? drop_wall : pass;
@@ -69,13 +73,31 @@ public:
 
     bool encode(Move move, unsigned kind, bool wall, binz_wire::Writer& writer) const {
         using namespace binz_wire;
-        const auto fields = Widths(descriptor);
-        if (kind > cambodian_fers)
+        if (kind > lion)
             return false;
+        if (kind == lion) {
+            const Square origin = from_sq(move), destination = to_sq(move);
+            const int path = lion_path_index(move);
+            const unsigned limit = std::min(files * ranks, 1u << lion_square_bits);
+            const unsigned from = square_id(origin), to = square_id(destination);
+            // The three-square record carries neither promotion state nor a wall square.
+            if (wall || move != make_lion(origin, path, destination) || from >= limit || to >= limit
+                || !(LionValidPathMask[origin] & (1ULL << path)) || LionTo[origin][path] != destination)
+                return false;
+            const unsigned via = square_id(LionVia[origin][path]);
+            if (via >= limit)
+                return false;
+            writer.put(lion, 8);
+            writer.put(from, lion_square_bits);
+            writer.put(via, lion_square_bits);
+            writer.put(to, lion_square_bits);
+            return true;
+        }
         if (kind == pass) {
             writer.put(kind, 8);
             return true;
         }
+        const auto fields = Widths(descriptor);
         const auto from = square_fields(kind) == 2 ? square_id(from_sq(move)) : 0;
         const auto to = square_id(kind == drop_wall ? gating_square(move) : to_sq(move));
         const auto piece = kind == drop ? dropped_piece_type(move) : gating_type(move);
@@ -110,6 +132,23 @@ public:
         if (!reader.get(8, tag) || !valid_tag(tag))
             return false;
         const auto kind = tag & kind_mask;
+        if (kind == lion) {
+            unsigned from, via, to;
+            if (!reader.get(lion_square_bits, from) || from >= files * ranks
+                || !reader.get(lion_square_bits, via) || via >= files * ranks
+                || !reader.get(lion_square_bits, to) || to >= files * ranks)
+                return false;
+            const Square origin = native_square(from), intermediate = native_square(via), destination = native_square(to);
+            const auto paths = LionValidPathMask[origin];
+            for (int path = 0; path < 64; ++path) {
+                if ((paths & (1ULL << path)) && LionVia[origin][path] == intermediate
+                    && LionTo[origin][path] == destination) {
+                    move = make_lion(origin, path, destination);
+                    return true;
+                }
+            }
+            return false;
+        }
         const auto our_pieces = pos.pieces(pos.side_to_move());
         if (kind == pass || kind == drop_wall) {
             if (!our_pieces)
