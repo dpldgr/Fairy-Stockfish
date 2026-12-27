@@ -50,4 +50,5 @@ src/*.txt
 /src/fsf-bb*-*.dll
 /src/fsf-bb*-*.so
 /src/fsf-bb*-*.dylib
+/src/fsf-*-p*.dll
 /src/fsf-*-p*.dylib
