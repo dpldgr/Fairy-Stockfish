@@ -24,7 +24,7 @@ using namespace Stockfish;
 
 static PyObject* PyFFishError;
 
-void buildPosition(Position& pos, StateListPtr& states, const char *variant, const char *fen, PyObject *moveList, const bool chess960) {
+bool buildPosition(Position& pos, StateListPtr& states, const char *variant, const char *fen, PyObject *moveList, const bool chess960) {
     states = StateListPtr(new std::deque<StateInfo>(1)); // Drop old and create a new one
 
     const Variant* v = variants.find(std::string(variant))->second;
@@ -34,23 +34,24 @@ void buildPosition(Position& pos, StateListPtr& states, const char *variant, con
     pos.set(v, std::string(fen), chess960, &states->back(), Threads.main());
 
     // parse move list
-    int numMoves = PyList_Size(moveList);
-    for (int i = 0; i < numMoves ; i++)
+    const auto numMoves = PyList_Size(moveList);
+    for (Py_ssize_t i = 0; i < numMoves; ++i)
     {
-        PyObject *MoveStr = PyUnicode_AsEncodedString( PyList_GetItem(moveList, i), "UTF-8", "strict");
-        std::string moveStr(PyBytes_AS_STRING(MoveStr));
-        Py_XDECREF(MoveStr);
-        Move m;
-        if ((m = UCI::to_move(pos, moveStr)) != MOVE_NONE)
+        const char* text = PyUnicode_AsUTF8(PyList_GetItem(moveList, i));
+        if (!text)
+            return false;
+
+        std::string moveStr(text);
+        const Move move = UCI::to_move(pos, moveStr);
+        if (move == MOVE_NONE)
         {
-            // do the move
-            states->emplace_back();
-            pos.do_move(m, states->back());
+            PyErr_Format(PyExc_ValueError, "Invalid move '%s' at ply %zd", moveStr.c_str(), i + 1);
+            return false;
         }
-        else
-            PyErr_SetString(PyExc_ValueError, (std::string("Invalid move '") + moveStr + "'").c_str());
+        states->emplace_back();
+        pos.do_move(move, states->back());
     }
-    return;
+    return true;
 }
 
 extern "C" PyObject* pyffish_version(PyObject* self) {
@@ -171,7 +172,10 @@ extern "C" PyObject* pyffish_getSAN(PyObject* self, PyObject *args) {
     if (notation == NOTATION_DEFAULT)
         notation = default_notation(variants.find(std::string(variant))->second);
     StateListPtr states(new std::deque<StateInfo>(1));
-    buildPosition(pos, states, variant, fen, moveList, chess960);
+    if (!buildPosition(pos, states, variant, fen, moveList, chess960)) {
+        Py_XDECREF(moveList);
+        return NULL;
+    }
     std::string moveStr = move;
 
     Py_XDECREF(moveList);
@@ -192,7 +196,10 @@ extern "C" PyObject* pyffish_getSANmoves(PyObject* self, PyObject *args) {
     if (notation == NOTATION_DEFAULT)
         notation = default_notation(variants.find(std::string(variant))->second);
     StateListPtr states(new std::deque<StateInfo>(1));
-    buildPosition(pos, states, variant, fen, sanMoves, chess960);
+    if (!buildPosition(pos, states, variant, fen, sanMoves, chess960)) {
+        Py_XDECREF(sanMoves);
+        return NULL;
+    }
 
     int numMoves = PyList_Size(moveList);
     for (int i=0; i<numMoves ; i++) {
@@ -234,7 +241,10 @@ extern "C" PyObject* pyffish_legalMoves(PyObject* self, PyObject *args) {
     }
 
     StateListPtr states(new std::deque<StateInfo>(1));
-    buildPosition(pos, states, variant, fen, moveList, chess960);
+    if (!buildPosition(pos, states, variant, fen, moveList, chess960)) {
+        Py_XDECREF(legalMoves);
+        return NULL;
+    }
     for (const auto& m : MoveList<LEGAL>(pos))
     {
         PyObject *moveStr;
@@ -260,7 +270,8 @@ extern "C" PyObject* pyffish_getFEN(PyObject* self, PyObject *args) {
     }
 
     StateListPtr states(new std::deque<StateInfo>(1));
-    buildPosition(pos, states, variant, fen, moveList, chess960);
+    if (!buildPosition(pos, states, variant, fen, moveList, chess960))
+        return NULL;
     return Py_BuildValue("s", pos.fen(sfen, showPromoted, countStarted).c_str());
 }
 
@@ -275,7 +286,8 @@ extern "C" PyObject* pyffish_givesCheck(PyObject* self, PyObject *args) {
     }
 
     StateListPtr states(new std::deque<StateInfo>(1));
-    buildPosition(pos, states, variant, fen, moveList, chess960);
+    if (!buildPosition(pos, states, variant, fen, moveList, chess960))
+        return NULL;
     return Py_BuildValue("O", Stockfish::checked(pos) ? Py_True : Py_False);
 }
 
@@ -290,7 +302,8 @@ extern "C" PyObject* pyffish_isCapture(PyObject* self, PyObject *args) {
     }
 
     StateListPtr states(new std::deque<StateInfo>(1));
-    buildPosition(pos, states, variant, fen, moveList, chess960);
+    if (!buildPosition(pos, states, variant, fen, moveList, chess960))
+        return NULL;
     std::string moveStr = move;
 
     return Py_BuildValue("O", pos.capture(UCI::to_move(pos, moveStr)) ? Py_True : Py_False);
@@ -307,7 +320,8 @@ extern "C" PyObject* pyffish_pieceToPartner(PyObject* self, PyObject *args) {
     }
 
     StateListPtr states(new std::deque<StateInfo>(1));
-    buildPosition(pos, states, variant, fen, moveList, chess960);
+    if (!buildPosition(pos, states, variant, fen, moveList, chess960))
+        return NULL;
     return Py_BuildValue("s", pos.piece_to_partner().c_str());
 }
 
@@ -325,7 +339,8 @@ extern "C" PyObject* pyffish_gameResult(PyObject* self, PyObject *args) {
     }
 
     StateListPtr states(new std::deque<StateInfo>(1));
-    buildPosition(pos, states, variant, fen, moveList, chess960);
+    if (!buildPosition(pos, states, variant, fen, moveList, chess960))
+        return NULL;
     gameEnd = pos.is_immediate_game_end(result);
     if (!gameEnd)
     {
@@ -354,7 +369,8 @@ extern "C" PyObject* pyffish_isImmediateGameEnd(PyObject* self, PyObject *args) 
     }
 
     StateListPtr states(new std::deque<StateInfo>(1));
-    buildPosition(pos, states, variant, fen, moveList, chess960);
+    if (!buildPosition(pos, states, variant, fen, moveList, chess960))
+        return NULL;
     gameEnd = pos.is_immediate_game_end(result);
     if (!gameEnd && pos.is_mandatory_game_end(result) && MoveList<LEGAL>(pos).size())
         gameEnd = true;
@@ -374,7 +390,8 @@ extern "C" PyObject* pyffish_isOptionalGameEnd(PyObject* self, PyObject *args) {
     }
 
     StateListPtr states(new std::deque<StateInfo>(1));
-    buildPosition(pos, states, variant, fen, moveList, chess960);
+    if (!buildPosition(pos, states, variant, fen, moveList, chess960))
+        return NULL;
     gameEnd = pos.is_optional_game_end(result, 0, countStarted);
     return Py_BuildValue("(Oi)", gameEnd ? Py_True : Py_False, result);
 }
@@ -390,7 +407,8 @@ extern "C" PyObject* pyffish_hasInsufficientMaterial(PyObject* self, PyObject *a
     }
 
     StateListPtr states(new std::deque<StateInfo>(1));
-    buildPosition(pos, states, variant, fen, moveList, chess960);
+    if (!buildPosition(pos, states, variant, fen, moveList, chess960))
+        return NULL;
 
     bool wInsufficient = has_insufficient_material(WHITE, pos);
     bool bInsufficient = has_insufficient_material(BLACK, pos);
@@ -420,7 +438,10 @@ extern "C" PyObject* pyffish_getFogFEN(PyObject* self, PyObject *args) {
         return NULL;
     }
     StateListPtr states(new std::deque<StateInfo>(1));
-    buildPosition(pos, states, variant, fen, moveList, chess960);
+    if (!buildPosition(pos, states, variant, fen, moveList, chess960)) {
+        Py_XDECREF(moveList);
+        return NULL;
+    }
 
     Py_XDECREF(moveList);
     return Py_BuildValue("s", pos.fen(sfen, showPromoted, countStarted, "-", pos.fog_area()).c_str());

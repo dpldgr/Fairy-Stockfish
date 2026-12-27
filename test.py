@@ -1148,6 +1148,10 @@ class TestPyffish(unittest.TestCase):
             if game_result is not None:
                 self.assertEqual(result[1], game_result)
 
+    def test_optional_game_end_rejects_first_invalid_move(self):
+        with self.assertRaisesRegex(ValueError, r"Invalid move 'e2e5' at ply 2"):
+            sf.is_optional_game_end("chess", sf.start_fen("chess"), ["g1f3", "e2e5", "a1a8"])
+
     def test_is_optional_game_end(self):
         self._check_optional_game_end("capablanca", CAPA, [], False)
 
