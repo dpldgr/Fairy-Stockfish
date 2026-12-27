@@ -91,55 +91,59 @@ See the [Fairy-Stockfish Wiki](https://github.com/fairy-stockfish/Fairy-Stockfis
 
 ## Configurable builds
 
-### Trainer replay DLLs
+### Runtime geometry
 
-Use `bitboard_size` with `piece_slots` to choose one of the following DLL profiles.
+Set `runtime_bb_geometry=yes` to select the board geometry when the engine
+loads a variant or the decoder opens it. Each playable dimension can be up to
+16, and the total area must fit in the selected bitboard size.
 
-| Bitboard capacity | Playable board | Piece slots |
-| --- | --- | --- |
-| 64 (fixed) | Up to 8 files and 8 ranks | 64, 128 |
-| 64 (runtime) | Up to 16 files and 16 ranks, 64 cells total | 64, 128 |
-| 128 | Up to 16 files and 16 ranks, 128 cells total | 64, 128 |
-| 192 | Up to 16 files and 16 ranks, 192 cells total | 64, 128, 192 |
-| 256 | Up to 16 files and 16 ranks, 256 cells total | 64, 128, 192, 256 |
-
-Build a Windows DLL from the repository root:
-
-```sh
-make -C src -j dll_decompressor COMP=mingw ARCH=x86-64-bmi2 bitboard_size=192 piece_slots=128
-```
-
-The output is `src/fsf-b192-p128.dll`. Runtime profiles select the variant's
-geometry when the decoder opens it. The 128-cell profile requires hardware
-PEXT. The 192- and 256-cell profiles use ray attacks.
-
-The standard 64-cell profile uses a fixed 8×8 layout. To build the runtime
-64-cell profile, add `variant_stride=yes`:
+| Bitboard capacity | Piece slots |
+| --- | --- |
+| 64 | 64, 128 |
+| 128 | 64, 128 |
+| 192 | 64, 128, 192 |
+| 256 | 64, 128, 192, 256 |
 
 ```sh
-make -C src -j dll_decompressor COMP=mingw ARCH=x86-64-bmi2 bitboard_size=64 piece_slots=64 variant_stride=yes
+make -C src -j dll_decompressor COMP=mingw ARCH=x86-64-bmi2 runtime_bb_geometry=yes bitboard_size=192 piece_slots=128
 ```
 
-This produces `src/fsf-b64-p64.dll`. With `variant_stride=no` (the default for
-64 cells), the output is `src/fsf-8x8-p64.dll`.
+The output is `src/fsf-b192-p128.dll`. The default runtime capacity is 128 bits.
+The 64-bit profile uses blocker extraction, with hardware PEXT when available.
+The 128-bit profile requires hardware PEXT. The 192- and 256-bit profiles use
+ray attacks.
+
+### Fixed geometry
+
+`runtime_bb_geometry=no` is the default. Set `board_files` for the compiled
+stride and `board_ranks` for the minimum height. Within 256 cells, the build
+chooses the smallest of 64, 128, 192, or 256 bits that fits and fills as many
+whole ranks as that capacity allows. Set `bitboard_size` to choose the capacity
+explicitly. Any requested minimum height must still fit.
+
+Both commands below produce `src/fsf-12x16-p192.dll`, suitable for a 12×12
+variant such as Chu Shogi.
+
+```sh
+make -C src -j dll_decompressor COMP=mingw ARCH=x86-64-bmi2 board_files=12 board_ranks=12 piece_slots=192
+make -C src -j dll_decompressor COMP=mingw ARCH=x86-64-bmi2 board_files=12 bitboard_size=192 piece_slots=192
+```
+
+With the default 8 files, 8 ranks, and 64 slots, the output is
+`src/fsf-8x8-p64.dll`. Builds above 256 cells take their exact dimensions from
+`board_files` and `board_ranks`.
+
+For a portable fixed 19×19 executable with 128 piece slots, run
+
+```sh
+make -C src -j2 ARCH=x86-64 board_files=19 board_ranks=19 piece_slots=128 all=yes build
+```
 
 Runtime profiles use `fsf-b<bits>-p<slots>`. Fixed profiles use
 `fsf-<files>x<ranks>-p<slots>`. Names reflect the compiled dimensions and the
 rounded slot count. The Windows `build` target uses the same names with
-`.exe`. Pass `EXE=...` to override the executable name.
-
-The runtime 64-cell profile keeps a single 64-bit bitboard, pads internal
-dimensions to at least four, and uses blocker extraction with hardware PEXT
-when available. Add `all=yes` to include Duck and Amazons.
-
-
-Board dimensions are compile-time settings, with a maximum area of 384 cells.
-For example, a portable 19x19 executable with 128 total piece-type slots:
-
-```sh
-make -C src -j2 ARCH=x86-64 board_files=19 board_ranks=19 \
-  piece_slots=128 gating=yes precomputedmagics=no all=yes build
-```
+`.exe`. Pass `EXE=...` to override the executable name. Add `all=yes` to
+include Duck and Amazons.
 
 `piece_slots` defaults to 64. Requests must be integers from 64 through 512
 and are rounded upward to a multiple of 64 (`129` selects `192`). The total

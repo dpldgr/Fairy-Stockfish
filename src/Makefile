@@ -97,6 +97,7 @@ endif
 largeboards = no
 board_files = 8
 board_ranks = 8
+runtime_bb_geometry = no
 all = no
 precomputedmagics = yes
 tiledmagics = no
@@ -339,8 +340,9 @@ LDFLAGS += $(EXTRALDFLAGS)
 # Ignore warning due to missing profile information from unused NNUE features
 CXXFLAGS += -Wno-profile-instr-out-of-date
 
-# Compile version with configurable board dimensions.
-# largeboards=yes remains a compatibility alias for the historical 12x10 build.
+shell_quote = '$(subst ','"'"',$(1))'
+
+# largeboards=yes is the historical fixed 12x10 preset.
 ifneq ($(largeboards),no)
 	override board_files = 12
 	override board_ranks = 10
@@ -348,81 +350,59 @@ endif
 
 requested_board_files := $(board_files)
 requested_board_ranks := $(board_ranks)
-requested_board_size := $(requested_board_files)x$(requested_board_ranks)
 
-# Map requested board sizes to supported capacity presets for magic tables.
-# Each requested board is embedded in the preset with matching file count.
-ifneq ($(filter 8x9 8x10 8x11 8x12 8x13 8x14 8x15 8x16,$(requested_board_size)),)
-	override board_files = 8
-	override board_ranks = 16
-else ifneq ($(filter 9x8 9x9 9x10 9x11 9x12 9x13 9x14,$(requested_board_size)),)
-	override board_files = 9
-	override board_ranks = 14
-else ifneq ($(filter 10x8 10x9 10x10 10x11 10x12,$(requested_board_size)),)
-	override board_files = 10
-	override board_ranks = 12
-else ifneq ($(filter 11x8 11x9 11x10 11x11,$(requested_board_size)),)
-	override board_files = 11
-	override board_ranks = 11
-else ifneq ($(filter 12x8 12x9 12x10,$(requested_board_size)),)
-	override board_files = 12
-	override board_ranks = 10
-else ifneq ($(filter 13x8 13x9,$(requested_board_size)),)
-	override board_files = 13
-	override board_ranks = 9
-else ifneq ($(filter 14x8 14x9,$(requested_board_size)),)
-	override board_files = 14
-	override board_ranks = 9
-else ifneq ($(filter 15x8,$(requested_board_size)),)
-	override board_files = 15
-	override board_ranks = 8
-else ifneq ($(filter 16x8,$(requested_board_size)),)
-	override board_files = 16
-	override board_ranks = 8
-else ifneq ($(filter 16x16,$(requested_board_size)),)
-	override board_files = 16
-	override board_ranks = 16
-	override precomputedmagics = no
-endif
-
-ifneq ($(strip $(bitboard_size)),)
+ifneq ($(bitboard_size),)
 ifneq ($(words $(bitboard_size)),1)
 $(error bitboard_size must be 64, 128, 192, or 256)
 endif
 ifeq ($(filter 64 128 192 256,$(bitboard_size)),)
 $(error bitboard_size must be 64, 128, 192, or 256)
 endif
-profile_slots = $(if $(filter 64 128,$(bitboard_size)),64 128,$(if $(filter 192,$(bitboard_size)),64 128 192,64 128 192 256))
-ifeq ($(filter $(effective_piece_slots),$(profile_slots)),)
-$(error piece_slots is unsupported for bitboard_size=$(bitboard_size))
-endif
-ifeq ($(bitboard_size),64)
-	override board_files = 8
-	override board_ranks = 8
-	variant_stride ?= no
-else
-	override variant_stride = yes
-endif
 endif
 
-ifeq ($(variant_stride),yes)
-	profile_bits = $(or $(bitboard_size),128)
-	profile_board = b$(profile_bits)
+ifeq ($(runtime_bb_geometry),yes)
+	profile_bits := $(or $(bitboard_size),128)
+	profile_slots := $(if $(filter 64 128,$(profile_bits)),64 128,$(if $(filter 192,$(profile_bits)),64 128 192,64 128 192 256))
+ifeq ($(filter $(effective_piece_slots),$(profile_slots)),)
+$(error piece_slots is unsupported for runtime bitboard_size=$(profile_bits))
+endif
+	profile_board := b$(profile_bits)
 	CXXFLAGS += -DFSF_VARIANT_STRIDE -DBOARD_FILES=16 -DBOARD_RANKS=16 -DBOARD_SQUARES=$(profile_bits)
 	override precomputedmagics = no
+else ifeq ($(runtime_bb_geometry),no)
+	# For the 64- through 256-bit profiles, fill as many ranks as fit
+	# at the requested stride. Larger fixed boards keep their exact size.
+	fixed_geometry := $(shell awk -v files=$(call shell_quote,$(requested_board_files)) \
+	    -v ranks=$(call shell_quote,$(requested_board_ranks)) \
+	    -v bits=$(call shell_quote,$(bitboard_size)) 'BEGIN { \
+	        if (files !~ /^[1-9][0-9]*$$/ || ranks !~ /^[1-9][0-9]*$$/ \
+	            || files < 8 || files > 36 || ranks < 8 || ranks > 48 || files * ranks > 1296) exit; \
+	        cells = files * ranks; \
+	        if (bits && cells > bits) exit; \
+	        if (!bits) bits = 64 * int((cells + 63) / 64); \
+	        print (bits <= 256 ? int(bits / files) : ranks), bits; \
+	    }')
+ifeq ($(fixed_geometry),)
+ifneq ($(bitboard_size),)
+$(error Fixed board $(requested_board_files)x$(requested_board_ranks) must fit in bitboard_size=$(bitboard_size) and satisfy the fixed board limits)
 else
-	profile_board = $(board_files)x$(board_ranks)
+$(error Fixed board requires 8–36 files, 8–48 ranks, and at most 1296 cells)
+endif
+endif
+	override board_ranks := $(word 1,$(fixed_geometry))
+	profile_bits := $(word 2,$(fixed_geometry))
+	profile_board := $(board_files)x$(board_ranks)
 	CXXFLAGS += -DBOARD_FILES=$(board_files) -DBOARD_RANKS=$(board_ranks)
+	# Only the fixed two-word profiles use the precomputed magic tables.
+ifneq ($(profile_bits),128)
+	override precomputedmagics = no
+else ifeq ($(precomputedmagics),yes)
+	CXXFLAGS += -DPRECOMPUTED_MAGICS
+endif
+else
+$(error runtime_bb_geometry must be yes or no)
 endif
 FSF_ARTIFACT_NAME = fsf-$(profile_board)-p$(effective_piece_slots)
-
-# Use precomputed magics by default if pext is not available for non-8x8 boards.
-ifneq ($(filter-out 8x8 16x16,$(board_files)x$(board_ranks)),)
-	ifeq ($(precomputedmagics),yes)
-		CXXFLAGS += -DPRECOMPUTED_MAGICS
-	endif
-endif
-
 
 # Embed and enable NNUE
 ifeq ($(nnue),no)
@@ -860,11 +840,11 @@ else
 	@echo ""
 	@echo "make build ARCH=x86-64 COMP=gcc largeboards=yes"
 	@echo "make dll_decompressor ARCH=x86-64-bmi2 board_files=9 board_ranks=14 piece_slots=64"
-	@echo "make dll_decompressor COMP=mingw ARCH=x86-64-bmi2 bitboard_size=128 piece_slots=64"
-	@echo "bitboard_size=64: 8x8 layout, 64 or 128 piece slots"
-	@echo "bitboard_size=64 variant_stride=yes: up to 16 files and ranks, 64 cells total"
-	@echo "bitboard_size=128/192/256: up to 16 files and ranks within the cell capacity"
-	@echo "Piece slots: 64 or 128 for all profiles, 192 and 256 where capacity permits"
+	@echo "make dll_decompressor COMP=mingw ARCH=x86-64-bmi2 runtime_bb_geometry=yes bitboard_size=128 piece_slots=64"
+	@echo "runtime_bb_geometry=no (default): fixed board with board_files and board_ranks"
+	@echo "For a fixed board, bitboard_size=64/128/192/256 can set the capacity instead"
+	@echo "runtime_bb_geometry=yes: up to 16 files and ranks within bitboard_size"
+	@echo "Runtime piece slots: 64 or 128 for all profiles, 192 and 256 where capacity permits"
 	@echo "make build ARCH=x86-64 board_files=16 board_ranks=8"
 	@echo "make build ARCH=x86-64 board_files=25 board_ranks=25 piece_slots=512 gating=no"
 	@echo "make build ARCH=x86-64 board_files=36 board_ranks=36 piece_slots=512 gating=no"
@@ -996,6 +976,8 @@ config-sanity: $(load_net)
 	@echo ""
 	@echo "Fairy-Stockfish specific:"
 	@echo "largeboards: '$(largeboards)'"
+	@echo "runtime_bb_geometry: '$(runtime_bb_geometry)'"
+	@echo "bitboard capacity: '$(profile_bits)'"
 	@echo "requested_board_files: '$(requested_board_files)'"
 	@echo "requested_board_ranks: '$(requested_board_ranks)'"
 	@echo "board_files: '$(board_files)'"
@@ -1046,7 +1028,6 @@ $(EXE): $(OBJS)
 
 # Objects from different type capacities, board geometries or feature flags
 # must never be mixed. Only change the stamp's mtime when configuration changes.
-shell_quote = '$(subst ','"'"',$(1))'
 .PHONY: FORCE
 FORCE:
 .build-config: FORCE
