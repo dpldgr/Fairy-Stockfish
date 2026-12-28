@@ -2770,6 +2770,7 @@ Bitboard RangeJumpGeometry::attacks(Color c, Square from, Bitboard blockers) con
 
 void Variant::resolve_range_jumps() {
     rangeJumpTypes = NO_PIECE_SET;
+    rangeJumpTypeList.clear();
     rangeJumpGeometries.clear();
     rangeJumpGroups.clear();
     constexpr int df[] = {0,1,1,1,0,-1,-1,-1}, dr[] = {1,1,0,-1,-1,-1,0,1};
@@ -2779,6 +2780,7 @@ void Variant::resolve_range_jumps() {
         auto& spec = rangeJump[pt];
         if (!spec.directions) { spec.group = spec.geometry = 0; continue; }
         rangeJumpTypes |= pt;
+        rangeJumpTypeList.push_back(pt);
         size_t g = 0;
         while (g < rangeJumpGeometries.size() && rangeJumpGeometries[g].directions != spec.directions) ++g;
         if (g == rangeJumpGeometries.size())
@@ -3222,6 +3224,17 @@ void Variant::resolve_baring_royal_types() {
 }
 
 Variant* Variant::conclude() {
+    usesPawnType = bool(pieceTypes & PAWN);
+
+    const PieceSet extinctionTargets = extinctionCondition.type != EXTINCTION_CONDITION_NONE
+                                     ? extinctionConditionPieceTypes : extinctionPieceTypes;
+    const bool extinctionTargetsAllTypes = bool(extinctionTargets & ALL_PIECES);
+    const bool extinctionIsLoss = extinctionValue == -VALUE_MATE;
+    // An empty destination has type NO_PIECE_TYPE and never prevents pruning.
+    for (int pt = NO_PIECE_TYPE + 1; pt < PIECE_TYPE_NB; ++pt)
+        extinctionTargetForPruning[pt] =
+            extinctionIsLoss && (extinctionTargetsAllTypes || bool(extinctionTargets & PieceType(pt)));
+
     hasContagiousCaptures = false;
     for (int victim = PAWN; victim < PIECE_TYPE_NB; ++victim)
         if (contagiousCaptureType[victim])

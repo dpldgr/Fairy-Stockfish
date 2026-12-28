@@ -897,14 +897,7 @@ namespace {
     CapturePieceToHistory& captureHistory = thisThread->captureHistory;
 
     // Detect on-board range jumpers for the whole-node futility guard.
-    bool activeRangeJumpers = false;
-    if (pos.variant()->hasRangeJump)
-        for (PieceSet types = pos.variant()->rangeJumpTypes; types;)
-            if (pos.pieces(pop_lsb(types)))
-            {
-                activeRangeJumpers = true;
-                break;
-            }
+    const bool activeRangeJumpers = pos.has_any_piece_type(pos.variant()->rangeJumpTypeList);
 
     // Step 6. Static evaluation of the position
     if (ss->inCheck)
@@ -978,7 +971,7 @@ namespace {
         && (ss-1)->statScore < 23767
         &&  eval >= beta
         &&  eval >= ss->staticEval
-        &&  ss->staticEval >= beta - 20 * depth - 22 * improving + 168 * ss->ttPv + 159 + 200 * (!pos.double_step_region(pos.side_to_move()) && (pos.piece_types() & PAWN))
+        &&  ss->staticEval >= beta - 20 * depth - 22 * improving + 168 * ss->ttPv + 159 + 200 * (!pos.double_step_region(pos.side_to_move()) && pos.variant()->usesPawnType)
         && !excludedMove
         &&  pos.non_pawn_material(us)
         &&  pos.count<ALL_PIECES>(~us) != pos.count<PAWN>(~us)
@@ -1745,10 +1738,7 @@ moves_loop: // When in check, search starts from here
       // Futility pruning and moveCount pruning
       if (    bestValue > VALUE_TB_LOSS_IN_MAX_PLY
           && !givesCheck
-          && !(   pos.extinction_value() == -VALUE_MATE
-               && pos.piece_on(to_sq(move))
-               && (   (pos.extinction_piece_types() & ALL_PIECES)
-                   || (pos.extinction_piece_types() & type_of(pos.piece_on(to_sq(move))))))
+          && !pos.variant()->extinctionTargetForPruning[type_of(pos.piece_on(to_sq(move)))]
           && !pos.baring_rule() && !pos.variant()->hasBurn && !pos.variant()->hasTypedAttacks && !pos.variant()->hasMissile
           &&  futilityBase > -VALUE_KNOWN_WIN
           &&  type_of(move) != PROMOTION)

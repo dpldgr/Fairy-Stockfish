@@ -265,6 +265,7 @@ public:
 
   // Position representation
   Bitboard pieces(PieceType pt = ALL_PIECES) const;
+  bool has_any_piece_type(const std::vector<PieceType>& types) const;
   Bitboard pieces(PieceType pt1, PieceType pt2) const;
   Bitboard pieces(Color c) const;
   Bitboard pieces(Color c, PieceType pt) const;
@@ -1408,6 +1409,13 @@ inline Piece Position::moved_piece(Move m) const {
 
 inline Bitboard Position::pieces(PieceType pt) const {
   return byTypeBB[pt];
+}
+
+inline bool Position::has_any_piece_type(const std::vector<PieceType>& types) const {
+  for (PieceType pt : types)
+      if (pieces(pt))
+          return true;
+  return false;
 }
 
 inline Bitboard Position::pieces(PieceType pt1, PieceType pt2) const {

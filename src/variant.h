@@ -210,6 +210,7 @@ struct Variant {
   int pieceValue[PHASE_NB][PIECE_TYPE_NB] = {};
   std::string customPiece[CUSTOM_PIECES_NB] = {};
   PieceSet pieceTypes = CHESS_PIECES;
+  bool usesPawnType = true;
   std::string pieceToChar =  " PNBRQ" + std::string(KING - QUEEN - 1, ' ') + "K" + std::string(PIECE_COLOR_STRIDE - KING - 1, ' ')
                            + " pnbrq" + std::string(KING - QUEEN - 1, ' ') + "k" + std::string(PIECE_COLOR_STRIDE - KING - 1, ' ');
   std::string pieceToCharSynonyms = std::string(PIECE_NB, ' ');
@@ -293,6 +294,7 @@ struct Variant {
   bool hasFreeze = false;
   RangeJumpSpec rangeJump[PIECE_TYPE_NB] = {};
   PieceSet rangeJumpTypes = NO_PIECE_SET;
+  std::vector<PieceType> rangeJumpTypeList;
   std::vector<RangeJumpGeometry> rangeJumpGeometries;
   std::vector<RangeJumpGroup> rangeJumpGroups;
   bool rangeJumpConfigurationValid = true;
@@ -389,6 +391,7 @@ struct Variant {
   PieceSet extinctionPieceTypes = NO_PIECE_SET;
   ExtinctionCondition extinctionCondition;
   PieceSet extinctionConditionPieceTypes = NO_PIECE_SET;
+  std::array<bool, PIECE_TYPE_NB> extinctionTargetForPruning = {};
   int extinctionPieceCount = 0;
   int extinctionOpponentPieceCount = 0;
   bool baringRule = false;
