@@ -69,8 +69,9 @@ enum TBFlag { STM = 1, Mapped = 2, WinPlies = 4, LossPlies = 8, Wide = 16, Singl
 inline WDLScore operator-(WDLScore d) { return WDLScore(-int(d)); }
 inline Square operator^(Square s, int i) { return Square(int(s) ^ i); }
 
-const std::string PieceToChar(  " PNBRQ" + std::string(KING - QUEEN - 1, ' ') + "K" + std::string(PIECE_COLOR_STRIDE - KING - 1, ' ')
-                              + " pnbrq" + std::string(KING - QUEEN - 1, ' ') + "k" + std::string(PIECE_COLOR_STRIDE - KING - 1, ' '));
+char table_piece_char(PieceType pt) {
+    return pt == KING ? 'K' : pt <= QUEEN ? " PNBRQ"[pt] : ' ';
+}
 
 int MapPawns[SQUARE_NB];
 int MapB1H1H7[SQUARE_NB];
@@ -477,7 +478,7 @@ void TBTables::add(const std::vector<PieceType>& pieces) {
     std::string code;
 
     for (PieceType pt : pieces)
-        code += PieceToChar[pt];
+        code += table_piece_char(pt);
 
     TBFile file(code.insert(code.find('K', 1), "v") + ".rtbw"); // KRK -> KRvK
 
@@ -1154,8 +1155,8 @@ void* mapped(TBTable<Type>& e, const Position& pos) {
     // Pieces strings in decreasing order for each color, like ("KPP","KR")
     std::string fname, w, b;
     for (PieceType pt = KING; pt >= PAWN; --pt) {
-        w += std::string(popcount(pos.pieces(WHITE, pt)), PieceToChar[pt]);
-        b += std::string(popcount(pos.pieces(BLACK, pt)), PieceToChar[pt]);
+        w += std::string(popcount(pos.pieces(WHITE, pt)), table_piece_char(pt));
+        b += std::string(popcount(pos.pieces(BLACK, pt)), table_piece_char(pt));
     }
 
     fname =  (e.key == pos.material_key() ? w + 'v' + b : b + 'v' + w)

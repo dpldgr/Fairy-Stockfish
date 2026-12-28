@@ -61,15 +61,15 @@ namespace Stockfish::Eval::NNUE::Features {
               for (int pt = PAWN; pt <= QUEEN; ++pt)
                   indices[perspective][make_piece(c, PieceType(pt))] =
                     (2 * (pt - PAWN) + (c != perspective)) * SQUARE_NB_CHESS;
-              indices[perspective][make_piece(c, KING)] = PS_KING;
+              indices[perspective][make_piece(c, KING_TYPE_TAG)] = PS_KING;
           }
       return indices;
     }();
     // Check that the fragile array definition is correct
     static_assert(PieceSquareIndex[WHITE][make_piece(WHITE, PAWN)] == PS_W_PAWN);
-    static_assert(PieceSquareIndex[WHITE][make_piece(WHITE, KING)] == PS_KING);
+    static_assert(PieceSquareIndex[WHITE][make_piece(WHITE, KING_TYPE_TAG)] == PS_KING);
     static_assert(PieceSquareIndex[WHITE][make_piece(BLACK, PAWN)] == PS_B_PAWN);
-    static_assert(PieceSquareIndex[WHITE][make_piece(BLACK, KING)] == PS_KING);
+    static_assert(PieceSquareIndex[WHITE][make_piece(BLACK, KING_TYPE_TAG)] == PS_KING);
 
 
     // Orient a square according to perspective (rotates by 180 for black)

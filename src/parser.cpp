@@ -1849,7 +1849,7 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
     parse_attribute("dropRegionWhite", v->dropRegion[WHITE]);
     parse_attribute("dropRegionBlack", v->dropRegion[BLACK]);
     for (Color c : {WHITE, BLACK})
-        for (PieceType pt = PAWN; pt < PIECE_TYPE_NB; ++pt)
+        for (PieceType pt = PAWN; pt <= KING; ++pt)
         {
             std::string name = piece_name(pt);
             name[0] = toupper(name[0]);

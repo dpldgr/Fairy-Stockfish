@@ -45,7 +45,7 @@ struct TwoTable {
             squareIndex[sq] = int(squares.size()); squares.push_back(sq);
         }
     Bitboard board = board_size_bb(variant->maxFile, variant->maxRank);
-    for (Square sq : squares) kings.push_back(attacks_bb<KING>(sq) & board);
+    for (Square sq : squares) kings.push_back(attacks_bb<KING_TYPE_TAG>(sq) & board);
     for (uint32_t i = 0; i < count; ++i)
     {
         if (!(i & 1023) && cancelled.load(std::memory_order_relaxed)) return false;
@@ -79,11 +79,11 @@ struct TwoTable {
   }
 
   void probe(const Position& pos) const {
-    if (   pos.variant() != variant || pos.count<KING>(WHITE) != 1 || pos.count<KING>(BLACK) != 1
+    if (   pos.variant() != variant || pos.count<KING_TYPE_TAG>(WHITE) != 1 || pos.count<KING_TYPE_TAG>(BLACK) != 1
         || pos.count<ALL_PIECES>() != 2 || pos.castling_rights(WHITE) || pos.castling_rights(BLACK)
         || pos.state()->wallSquares)
     { message("error probe requires K versus K with no castling rights or walls"); return; }
-    int wk = squareIndex[pos.square<KING>(WHITE)], bk = squareIndex[pos.square<KING>(BLACK)];
+    int wk = squareIndex[pos.square<KING_TYPE_TAG>(WHITE)], bk = squareIndex[pos.square<KING_TYPE_TAG>(BLACK)];
     if (wk < 0 || bk < 0) { message("error position outside table"); return; }
     if (read(2 * (wk * n + bk) + pos.side_to_move()).result == INVALID)
     { message("error illegal table position"); return; }

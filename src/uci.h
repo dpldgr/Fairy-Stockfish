@@ -45,6 +45,9 @@ bool enable_variant_stride();
 bool prepare_replay_geometry(const std::string& name, std::string source, unsigned files, unsigned ranks);
 unsigned stride_revision();
 void load_stride_variants(std::string text);
+#ifdef FSF_RUNTIME_PIECE_SLOTS
+void check_stride_variants(std::istream& input);
+#endif
 #endif
 
 class Option;

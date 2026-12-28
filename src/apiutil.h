@@ -97,8 +97,9 @@ inline bool multi_tandem(Bitboard b) {
 }
 
 inline std::string piece_to_thai_char(Piece pc, bool promoted) {
-    switch(type_of(pc)) {
-        case KING:
+    const PieceType pt = type_of(pc);
+    switch(pt == KING ? KING_TYPE_TAG : pt) {
+        case KING_TYPE_TAG:
             return "ข";
         case KHON:
             return "ค";
@@ -450,7 +451,7 @@ inline bool has_insufficient_material(Color c, const Position& pos) {
 }
 
 inline Bitboard checked(const Position& pos) {
-    return (pos.checkers() ? square_bb(pos.square<KING>(pos.side_to_move())) : Bitboard(0))
+    return (pos.checkers() ? square_bb(pos.square<KING_TYPE_TAG>(pos.side_to_move())) : Bitboard(0))
         | (pos.extinction_pseudo_royal() ? pos.checked_pseudo_royals(pos.side_to_move()) : Bitboard(0));
 }
 

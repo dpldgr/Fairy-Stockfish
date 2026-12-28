@@ -260,7 +260,7 @@ struct Table {
     for (int x = 0; x < n; ++x)
     {
         if (cancelled.load(std::memory_order_relaxed)) return false;
-        kings[x] = attacks_bb<KING>(squares[x]) & board;
+        kings[x] = attacks_bb<KING_TYPE_TAG>(squares[x]) & board;
         Bitboard destinations = moves_bb(strong, piece, squares[x], 0) & pieceRegion;
         while (destinations)
             reverseQuiet[squareIndex[pop_lsb(destinations)]].push_back(x);
@@ -463,11 +463,11 @@ struct Table {
   }
 
   void probe(const Position& pos) const {
-    if (   pos.variant() != variant || pos.count<KING>(strong) != 1 || pos.count<KING>(~strong) != 1
+    if (   pos.variant() != variant || pos.count<KING_TYPE_TAG>(strong) != 1 || pos.count<KING_TYPE_TAG>(~strong) != 1
         || pos.count(strong, piece) != 1 || pos.count(~strong, piece) || pos.count<ALL_PIECES>() != 3
         || pos.castling_rights(WHITE) || pos.castling_rights(BLACK) || pos.state()->wallSquares)
     { message("error probe requires K+selected-piece versus K with no castling rights or walls"); return; }
-    int wk = squareIndex[pos.square<KING>(strong)], bk = squareIndex[pos.square<KING>(~strong)];
+    int wk = squareIndex[pos.square<KING_TYPE_TAG>(strong)], bk = squareIndex[pos.square<KING_TYPE_TAG>(~strong)];
     int x = squareIndex[lsb(pos.pieces(strong, piece))];
     if (wk < 0 || bk < 0 || x < 0) { message("error position outside table"); return; }
     int turn = pos.side_to_move() == strong ? STRONG : WEAK;

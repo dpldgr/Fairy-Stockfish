@@ -36,6 +36,10 @@ namespace Stockfish::Eval::NNUE::Features {
 
   // Index of a feature for a given king position and another piece on some square
   inline IndexType HalfKAv2::make_index(Color perspective, Square s, Piece pc, Square ksq) {
+#ifdef FSF_RUNTIME_PIECE_SLOTS
+    if (type_of(pc) == KING)
+        pc = make_piece(color_of(pc), KING_TYPE_TAG);
+#endif
     return IndexType(orient(perspective, s) + PieceSquareIndex[perspective][pc] + PS_NB * ksq);
   }
 
@@ -45,7 +49,7 @@ namespace Stockfish::Eval::NNUE::Features {
     Color perspective,
     ValueListInserter<IndexType> active
   ) {
-    Square ksq = orient(perspective, pos.square<KING>(perspective));
+    Square ksq = orient(perspective, pos.square<KING_TYPE_TAG>(perspective));
     Bitboard bb = pos.pieces();
     while (bb)
     {

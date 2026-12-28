@@ -75,7 +75,7 @@ namespace {
     return    (pos.promotion_piece_types(us) == piece_set(FERS))
           && !more_than_one(pos.pieces(~us))
           && (pos.count<FERS>(us) || pos.count<PAWN>(us))
-          && !(pos.count<ALL_PIECES>(us) - pos.count<FERS>(us) - pos.count<PAWN>(us) - pos.count<KING>(us));
+          && !(pos.count<ALL_PIECES>(us) - pos.count<FERS>(us) - pos.count<PAWN>(us) - pos.count<KING_TYPE_TAG>(us));
   }
 
   bool is_KXK(const Position& pos, Color us) {

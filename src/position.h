@@ -136,6 +136,7 @@ public:
 
   // Variant rule properties
   const Variant* variant() const;
+  PieceType king_id() const;
   Rank max_rank() const;
   File max_file() const;
   int ranks() const;
@@ -526,6 +527,14 @@ inline const Variant* Position::variant() const {
   return var;
 }
 
+inline PieceType Position::king_id() const {
+#ifdef FSF_RUNTIME_PIECE_SLOTS
+  return var->kingId;
+#else
+  return KING;
+#endif
+}
+
 inline Rank Position::max_rank() const {
   assert(var != nullptr);
   return var->maxRank;
@@ -614,7 +623,7 @@ inline Bitboard Position::promotion_targets(Color c, PieceType pt, Square from, 
         && !(var->burnImmunePieces & type_of(piece_on(from))))
         for (PieceSet ps = var->burnPassivePieceTypes; ps;)
             for (Bitboard burners = pieces(~c, pop_lsb(ps)); burners;)
-                targets &= ~attacks_bb<KING>(pop_lsb(burners));
+                targets &= ~attacks_bb<KING_TYPE_TAG>(pop_lsb(burners));
     const auto& rule = var->promotionRules[mapped][c][pt];
     Bitboard zone = mandatory ? rule.mandatoryRegion : rule.optionalRegion;
     uint16_t cases = mandatory ? rule.mandatoryCases : rule.optionalCases;
@@ -725,7 +734,7 @@ inline Bitboard Position::prohibited_capture_targets(Color c, PieceType pt) cons
 
 inline EndgameEval Position::endgame_eval() const {
   assert(var != nullptr);
-  return !count_in_hand(ALL_PIECES) && (var->endgameEval != EG_EVAL_CHESS || count<KING>() == 2) ? var->endgameEval : NO_EG_EVAL;
+  return !count_in_hand(ALL_PIECES) && (var->endgameEval != EG_EVAL_CHESS || count<KING_TYPE_TAG>() == 2) ? var->endgameEval : NO_EG_EVAL;
 }
 
 inline Bitboard Position::double_step_region(Color c) const {
@@ -1125,7 +1134,7 @@ inline Value Position::stalemate_value(int ply) const {
       while (pseudoRoyals)
       {
           Square sr = pop_lsb(pseudoRoyals);
-          if (  !(blast_on_capture() && (pseudoRoyalsTheirs & attacks_bb<KING>(sr)))
+          if (  !(blast_on_capture() && (pseudoRoyalsTheirs & attacks_bb<KING_TYPE_TAG>(sr)))
               && attackers_to(sr, ~sideToMove))
               return convert_mate_value(var->checkmateValue, ply);
       }
@@ -1138,7 +1147,7 @@ inline Value Position::stalemate_value(int ply) const {
           {
               Square sr = pop_lsb(pseudoRoyalCandidates);
               // Touching pseudo-royal pieces are immune
-              if (!(  !(blast_on_capture() && (pseudoRoyalsTheirs & attacks_bb<KING>(sr)))
+              if (!(  !(blast_on_capture() && (pseudoRoyalsTheirs & attacks_bb<KING_TYPE_TAG>(sr)))
                     && attackers_to(sr, ~sideToMove)))
                   allCheck = false;
           }
@@ -1451,7 +1460,7 @@ inline int Position::count(Color c, PieceType pt) const {
 }
 
 template<PieceType Pt> inline int Position::count(Color c) const {
-  return pieceCount[make_piece(c, Pt)];
+  return pieceCount[make_piece(c, Pt == KING_TYPE_TAG ? king_id() : Pt)];
 }
 
 template<PieceType Pt> inline int Position::count() const {
@@ -1460,7 +1469,7 @@ template<PieceType Pt> inline int Position::count() const {
 
 template<PieceType Pt> inline Square Position::square(Color c) const {
   assert(count<Pt>(c) == 1);
-  return lsb(pieces(c, Pt));
+  return lsb(pieces(c, Pt == KING_TYPE_TAG ? king_id() : Pt));
 }
 
 inline Square Position::square(Color c, PieceType pt) const {

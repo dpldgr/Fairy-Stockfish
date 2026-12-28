@@ -657,7 +657,7 @@ inline Bitboard attacks_bb(Square s) {
 
   assert((Pt != PAWN) && (is_ok(s)));
 
-  return PseudoAttacks[WHITE][Pt][s];
+  return PseudoAttacks[WHITE][Pt == KING_TYPE_TAG ? KING : Pt][s];
 }
 
 
@@ -675,7 +675,7 @@ inline Bitboard attacks_bb(Square s, Bitboard occupied) {
   case BISHOP: return rider_attacks_bb<RIDER_BISHOP>(s, occupied);
   case ROOK  : return rider_attacks_bb<RIDER_ROOK_H>(s, occupied) | rider_attacks_bb<RIDER_ROOK_V>(s, occupied);
   case QUEEN : return attacks_bb<BISHOP>(s, occupied) | attacks_bb<ROOK>(s, occupied);
-  default    : return PseudoAttacks[WHITE][Pt][s];
+  default    : return PseudoAttacks[WHITE][Pt == KING_TYPE_TAG ? KING : Pt][s];
   }
 }
 
@@ -1054,16 +1054,16 @@ inline int msb_piece_word(uint64_t ps) {
 
 #endif
 
-inline PieceType lsb(PieceSet ps) {
+inline PieceType lsb(const PieceSet& ps) {
   assert(ps);
-  for (int i = 0; i < PIECE_SET_WORDS; ++i)
+  for (int i = 0; i < piece_set_words(); ++i)
       if (ps.words[i]) return PieceType(64 * i + lsb_piece_word(ps.words[i]));
   return NO_PIECE_TYPE;
 }
 
-inline PieceType msb(PieceSet ps) {
+inline PieceType msb(const PieceSet& ps) {
   assert(ps);
-  for (int i = PIECE_SET_WORDS - 1; i >= 0; --i)
+  for (int i = piece_set_words() - 1; i >= 0; --i)
       if (ps.words[i]) return PieceType(64 * i + msb_piece_word(ps.words[i]));
   return NO_PIECE_TYPE;
 }

@@ -113,11 +113,21 @@ largeboards = no
 board_files = 8
 board_ranks = 8
 runtime_bb_geometry = no
+runtime_piece_slots = no
 all = no
 precomputedmagics = yes
 tiledmagics = no
 nnue = no
 load_net = $(if $(filter $(nnue),yes),net)
+
+ifeq ($(runtime_piece_slots),yes)
+ifneq ($(runtime_bb_geometry),yes)
+$(error runtime_piece_slots=yes requires runtime_bb_geometry=yes)
+endif
+override piece_slots = 256
+else ifneq ($(runtime_piece_slots),no)
+$(error runtime_piece_slots must be yes or no)
+endif
 
 include $(dir $(lastword $(MAKEFILE_LIST)))build_features.mk
 
@@ -378,7 +388,9 @@ endif
 ifeq ($(runtime_bb_geometry),yes)
 	profile_bits := $(or $(bitboard_size),128)
 	profile_slots := $(if $(filter 64 128,$(profile_bits)),64 128,$(if $(filter 192,$(profile_bits)),64 128 192,64 128 192 256))
-ifeq ($(filter $(effective_piece_slots),$(profile_slots)),)
+ifeq ($(runtime_piece_slots),yes)
+CXXFLAGS += -DFSF_RUNTIME_PIECE_SLOTS
+else ifeq ($(filter $(effective_piece_slots),$(profile_slots)),)
 $(error piece_slots is unsupported for runtime bitboard_size=$(profile_bits))
 endif
 	profile_board := b$(profile_bits)
@@ -856,6 +868,7 @@ else
 	@echo "make build ARCH=x86-64 COMP=gcc largeboards=yes"
 	@echo "make dll_decompressor ARCH=x86-64-bmi2 board_files=9 board_ranks=14 piece_slots=64"
 	@echo "make dll_decompressor COMP=mingw ARCH=x86-64-bmi2 runtime_bb_geometry=yes bitboard_size=128 piece_slots=64"
+	@echo "runtime_piece_slots=yes: select 64 through 256 active slots per variant with 256-slot backing"
 	@echo "binz=yes: include the training data generator (requires libzstd)"
 	@echo "largedata=yes: enable 1024-bit packed SFEN records for datagen"
 	@echo "runtime_bb_geometry=no (default): fixed board with board_files and board_ranks"

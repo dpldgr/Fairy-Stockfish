@@ -699,18 +699,34 @@ enum PieceType {
   CUSTOM_PIECE_5, CUSTOM_PIECE_6, CUSTOM_PIECE_7, CUSTOM_PIECE_8,
 
   PIECE_TYPE_NB = PIECE_TYPE_CAPACITY,
-  KING = PIECE_TYPE_NB - 1,
+  KING_TYPE_TAG = PIECE_TYPE_NB - 1,
+#ifndef FSF_RUNTIME_PIECE_SLOTS
+  KING = KING_TYPE_TAG,
+#endif
 
   // Aliases
   CUSTOM_PIECES = CUSTOM_PIECE_1,
+#ifndef FSF_RUNTIME_PIECE_SLOTS
   CUSTOM_PIECES_END = KING - 1,
   CUSTOM_PIECES_ROYAL = CUSTOM_PIECES_END,
-  CUSTOM_PIECES_NB = CUSTOM_PIECES_END - CUSTOM_PIECES + 1,
+#endif
+  CUSTOM_PIECES_NB = KING_TYPE_TAG - CUSTOM_PIECES,
   FAIRY_PIECES = QUEEN + 1,
   FAIRY_PIECES_END = CUSTOM_PIECES - 1,
   ALL_PIECES = 0,
 };
-static_assert(KING < PIECE_TYPE_NB, "KING exceeds PIECE_TYPE_NB.");
+// The attack tables and rules are rebuilt together when the active layout changes.
+#ifdef FSF_RUNTIME_PIECE_SLOTS
+extern PieceType KING;
+extern PieceType CUSTOM_PIECES_END;
+extern PieceType CUSTOM_PIECES_ROYAL;
+extern int activePieceSetWords;
+inline int piece_set_words() { return activePieceSetWords; }
+#define PIECE_SET_CONSTEXPR inline
+#else
+constexpr int piece_set_words() { return PIECE_SET_WORDS; }
+#define PIECE_SET_CONSTEXPR constexpr
+#endif
 static_assert(PIECE_TYPE_NB <= PIECE_COLOR_STRIDE, "Type capacity exceeds encoded range");
 
 static_assert(MOVE_PAYLOAD_BITS <= 8 * sizeof(MoveStorage), "Move encoding uses more bits than MoveStorage");
@@ -718,8 +734,8 @@ static_assert(bool(WIDE_MOVES) == (sizeof(MoveStorage) == 8), "Move and TT layou
 
 enum Piece {
   NO_PIECE,
-  W_PAWN = PAWN,                 W_KNIGHT, W_BISHOP, W_ROOK, W_QUEEN, W_KING = KING,
-  B_PAWN = PAWN + PIECE_COLOR_STRIDE, B_KNIGHT, B_BISHOP, B_ROOK, B_QUEEN, B_KING = KING + PIECE_COLOR_STRIDE,
+  W_PAWN = PAWN,                 W_KNIGHT, W_BISHOP, W_ROOK, W_QUEEN, W_KING = KING_TYPE_TAG,
+  B_PAWN = PAWN + PIECE_COLOR_STRIDE, B_KNIGHT, B_BISHOP, B_ROOK, B_QUEEN, B_KING = KING_TYPE_TAG + PIECE_COLOR_STRIDE,
   PIECE_NB = 2 * PIECE_COLOR_STRIDE
 };
 
@@ -727,15 +743,19 @@ enum Piece {
 struct PieceSet {
   std::array<uint64_t, PIECE_SET_WORDS> words;
 
-  constexpr explicit operator bool() const {
-    for (auto word : words)
-        if (word) return true;
+  PIECE_SET_CONSTEXPR explicit operator bool() const {
+    for (int i = 0; i < piece_set_words(); ++i)
+        if (words[i]) return true;
     return false;
   }
-  constexpr int count() const {
+  constexpr bool contains(PieceType pt) const {
+    return words[int(pt) / 64] & (uint64_t(1) << (int(pt) % 64));
+  }
+  PIECE_SET_CONSTEXPR int count() const {
     int result = 0;
-    for (auto word : words)
+    for (int i = 0; i < piece_set_words(); ++i)
     {
+        uint64_t word = words[i];
 #if defined(__GNUC__)
         result += __builtin_popcountll(word);
 #else
@@ -747,31 +767,31 @@ struct PieceSet {
     }
     return result;
   }
-  friend constexpr bool operator==(PieceSet a, PieceSet b) {
-    for (int i = 0; i < PIECE_SET_WORDS; ++i)
+  friend PIECE_SET_CONSTEXPR bool operator==(PieceSet a, PieceSet b) {
+    for (int i = 0; i < piece_set_words(); ++i)
         if (a.words[i] != b.words[i]) return false;
     return true;
   }
-  friend constexpr bool operator!=(PieceSet a, PieceSet b) { return !(a == b); }
-  friend constexpr PieceSet operator~(PieceSet a) {
-    for (auto& word : a.words) word = ~word;
+  friend PIECE_SET_CONSTEXPR bool operator!=(PieceSet a, PieceSet b) { return !(a == b); }
+  friend PIECE_SET_CONSTEXPR PieceSet operator~(PieceSet a) {
+    for (int i = 0; i < piece_set_words(); ++i) a.words[i] = ~a.words[i];
     return a;
   }
-  constexpr PieceSet& operator|=(PieceSet b) {
-    for (int i = 0; i < PIECE_SET_WORDS; ++i) words[i] |= b.words[i];
+  PIECE_SET_CONSTEXPR PieceSet& operator|=(PieceSet b) {
+    for (int i = 0; i < piece_set_words(); ++i) words[i] |= b.words[i];
     return *this;
   }
-  constexpr PieceSet& operator&=(PieceSet b) {
-    for (int i = 0; i < PIECE_SET_WORDS; ++i) words[i] &= b.words[i];
+  PIECE_SET_CONSTEXPR PieceSet& operator&=(PieceSet b) {
+    for (int i = 0; i < piece_set_words(); ++i) words[i] &= b.words[i];
     return *this;
   }
-  constexpr PieceSet& operator^=(PieceSet b) {
-    for (int i = 0; i < PIECE_SET_WORDS; ++i) words[i] ^= b.words[i];
+  PIECE_SET_CONSTEXPR PieceSet& operator^=(PieceSet b) {
+    for (int i = 0; i < piece_set_words(); ++i) words[i] ^= b.words[i];
     return *this;
   }
-  friend constexpr PieceSet operator|(PieceSet a, PieceSet b) { return a |= b; }
-  friend constexpr PieceSet operator&(PieceSet a, PieceSet b) { return a &= b; }
-  friend constexpr PieceSet operator^(PieceSet a, PieceSet b) { return a ^= b; }
+  friend PIECE_SET_CONSTEXPR PieceSet operator|(PieceSet a, PieceSet b) { return a |= b; }
+  friend PIECE_SET_CONSTEXPR PieceSet operator&(PieceSet a, PieceSet b) { return a &= b; }
+  friend PIECE_SET_CONSTEXPR PieceSet operator^(PieceSet a, PieceSet b) { return a ^= b; }
 };
 
 constexpr PieceSet piece_set(PieceType pt) {
@@ -780,15 +800,19 @@ constexpr PieceSet piece_set(PieceType pt) {
   return result;
 }
 constexpr PieceSet NO_PIECE_SET = {};
-constexpr PieceSet CHESS_PIECES = piece_set(PAWN) | piece_set(KNIGHT) | piece_set(BISHOP)
-                                | piece_set(ROOK) | piece_set(QUEEN) | piece_set(KING);
-constexpr PieceSet COMMON_FAIRY_PIECES = piece_set(IMMOBILE_PIECE) | piece_set(COMMONER)
-                                       | piece_set(ARCHBISHOP) | piece_set(CHANCELLOR);
-constexpr PieceSet SHOGI_PIECES = piece_set(SHOGI_PAWN) | piece_set(GOLD) | piece_set(SILVER)
-                                | piece_set(SHOGI_KNIGHT) | piece_set(LANCE) | piece_set(DRAGON)
-                                | piece_set(DRAGON_HORSE) | piece_set(KING);
-constexpr PieceSet COMMON_STEP_PIECES = piece_set(COMMONER) | piece_set(FERS) | piece_set(WAZIR)
-                                      | piece_set(BREAKTHROUGH_PIECE);
+PIECE_SET_CONSTEXPR PieceSet chess_pieces() {
+  return piece_set(PAWN) | piece_set(KNIGHT) | piece_set(BISHOP)
+       | piece_set(ROOK) | piece_set(QUEEN) | piece_set(KING);
+}
+inline const PieceSet COMMON_FAIRY_PIECES = piece_set(IMMOBILE_PIECE) | piece_set(COMMONER)
+                                         | piece_set(ARCHBISHOP) | piece_set(CHANCELLOR);
+PIECE_SET_CONSTEXPR PieceSet shogi_pieces() {
+  return piece_set(SHOGI_PAWN) | piece_set(GOLD) | piece_set(SILVER)
+       | piece_set(SHOGI_KNIGHT) | piece_set(LANCE) | piece_set(DRAGON)
+       | piece_set(DRAGON_HORSE) | piece_set(KING);
+}
+inline const PieceSet COMMON_STEP_PIECES = piece_set(COMMONER) | piece_set(FERS) | piece_set(WAZIR)
+                                        | piece_set(BREAKTHROUGH_PIECE);
 static_assert(sizeof(PieceSet) == PIECE_TYPE_CAPACITY / 8, "Unexpected PieceSet size");
 static_assert(std::is_trivial<PieceSet>::value, "Piece sets must support zero-initialized position state");
 
@@ -1023,15 +1047,22 @@ ENABLE_BASE_OPERATORS_ON(RiderType)
 #undef ENABLE_BASE_OPERATORS_ON
 #undef ENABLE_BIT_OPERATORS_ON
 
-constexpr PieceSet operator| (PieceSet ps, PieceType pt) { return ps | piece_set(pt); }
-constexpr PieceSet operator& (PieceSet ps, PieceType pt) { return ps & piece_set(pt); }
-constexpr PieceSet operator^ (PieceSet ps, PieceType pt) { return ps ^ piece_set(pt); }
-inline PieceSet& operator|= (PieceSet& ps, PieceType pt) { return ps |= piece_set(pt); }
-inline PieceSet& operator^= (PieceSet& ps, PieceType pt) { return ps ^= piece_set(pt); }
+constexpr PieceSet& operator|= (PieceSet& ps, PieceType pt) {
+  ps.words[int(pt) / 64] |= uint64_t(1) << (int(pt) % 64);
+  return ps;
+}
+constexpr PieceSet& operator^= (PieceSet& ps, PieceType pt) {
+  ps.words[int(pt) / 64] ^= uint64_t(1) << (int(pt) % 64);
+  return ps;
+}
+constexpr PieceSet operator| (PieceSet ps, PieceType pt) { return ps |= pt; }
+constexpr PieceSet operator& (const PieceSet& ps, PieceType pt) {
+  return ps.contains(pt) ? piece_set(pt) : NO_PIECE_SET;
+}
+constexpr PieceSet operator^ (PieceSet ps, PieceType pt) { return ps ^= pt; }
 
-
-static_assert(piece_set(PAWN) & PAWN);
-static_assert(piece_set(KING) & KING);
+static_assert(piece_set(PAWN).contains(PAWN));
+static_assert(piece_set(KING_TYPE_TAG).contains(KING_TYPE_TAG));
 
 /// Additional operators to add a Direction to a Square
 constexpr Square operator+(Square s, Direction d) { return Square(int(s) + int(d)); }

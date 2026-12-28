@@ -159,7 +159,7 @@ struct FourTable {
         for (File f = FILE_A; f <= variant->maxFile; ++f)
         { Square sq = make_square(f, r); squareIndex[sq] = int(squares.size()); squares.push_back(sq); }
     kings.resize(n);
-    for (int i = 0; i < n; ++i) kings[i] = attacks_bb<KING>(squares[i]) & board;
+    for (int i = 0; i < n; ++i) kings[i] = attacks_bb<KING_TYPE_TAG>(squares[i]) & board;
     for (int s = 0; s < 2; ++s)
     {
         regions[s] = variant->mobilityRegion[owners[s]][types[s]];
@@ -430,10 +430,10 @@ struct FourTable {
   }
 
   void probe(const Position& pos) const {
-    if (pos.count<KING>(WHITE) != 1 || pos.count<KING>(BLACK) != 1
+    if (pos.count<KING_TYPE_TAG>(WHITE) != 1 || pos.count<KING_TYPE_TAG>(BLACK) != 1
         || pos.castling_rights(WHITE) || pos.castling_rights(BLACK) || pos.state()->wallSquares)
     { message("error four-piece probe requires ordinary kings without castling rights or walls"); return; }
-    Placement p = {squareIndex[pos.square<KING>(WHITE)], squareIndex[pos.square<KING>(BLACK)], -1, -1};
+    Placement p = {squareIndex[pos.square<KING_TYPE_TAG>(WHITE)], squareIndex[pos.square<KING_TYPE_TAG>(BLACK)], -1, -1};
     Bitboard used = pos.pieces(KING);
     for (int s = 0; s < 2; ++s)
     {

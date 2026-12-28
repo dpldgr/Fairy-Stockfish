@@ -19,10 +19,9 @@
 #include <cstdlib>
 #include <cassert>
 #include <cmath>
+#include <fstream>
 #include <iomanip>
 #ifdef USE_ZSTD
-#include <fstream>
-
 #include "tools/training_data_generator.h"
 #endif
 #include <iostream>
@@ -390,7 +389,11 @@ namespace {
         while (std::getline(cin, line) && line != token)
             ss << line << std::endl;
         if (check)
+#ifdef FSF_RUNTIME_PIECE_SLOTS
+            UCI::check_stride_variants(ss);
+#else
             variants.parse_istream<true>(ss);
+#endif
         else
         {
 #ifdef FSF_VARIANT_STRIDE
@@ -408,7 +411,18 @@ namespace {
         if (end != std::string::npos)
         {
             if (check)
+#ifdef FSF_RUNTIME_PIECE_SLOTS
+            {
+                token.erase(end + 1);
+                std::ifstream input(token);
+                if (input)
+                    UCI::check_stride_variants(input);
+                else
+                    std::cerr << "Unable to open file " << token << std::endl;
+            }
+#else
                 variants.parse<true>(token.erase(end + 1));
+#endif
             else
                 Options["VariantPath"] = token.erase(end + 1);
         }

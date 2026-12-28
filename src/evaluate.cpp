@@ -408,7 +408,7 @@ namespace {
     constexpr Color     Them = ~Us;
     Bitboard LowRanks = rank_bb(relative_rank(Us, RANK_2, pos.max_rank())) | rank_bb(relative_rank(Us, RANK_3, pos.max_rank()));
 
-    const Square ksq = pos.count<KING>(Us) ? pos.square<KING>(Us) : SQ_NONE;
+    const Square ksq = pos.count<KING_TYPE_TAG>(Us) ? pos.square<KING_TYPE_TAG>(Us) : SQ_NONE;
 
     Bitboard dblAttackByPawn = pawn_double_attacks_bb<Us>(active_pieces(Us, PAWN));
 
@@ -427,7 +427,7 @@ namespace {
                                | shift_step<0, -1>(pos.promoted_soldiers(Them)));
 
     // Initialize attackedBy[] for king and pawns
-    attackedBy[Us][KING] = pos.count<KING>(Us) ? pos.attacks_from(Us, KING, ksq) : Bitboard(0);
+    attackedBy[Us][KING] = pos.count<KING_TYPE_TAG>(Us) ? pos.attacks_from(Us, KING, ksq) : Bitboard(0);
     attackedBy[Us][PAWN] = pawn_attacks(Us);
     attackedBy[Us][SHOGI_PAWN] = shift_step<(Us == WHITE ? 1 : -1)>(active_pieces(Us, SHOGI_PAWN));
     attackedBy[Us][ALL_PIECES] = attackedBy[Us][KING] | attackedBy[Us][PAWN] | attackedBy[Us][SHOGI_PAWN];
@@ -437,13 +437,13 @@ namespace {
                                 | dblAttackByPawn;
 
     // Init our king safety tables
-    if (!pos.count<KING>(Us))
+    if (!pos.count<KING_TYPE_TAG>(Us))
         kingRing[Us] = Bitboard(0);
     else
     {
         Square s = make_square(std::clamp(file_of(ksq), FILE_B, File(pos.max_file() - 1)),
                                std::clamp(rank_of(ksq), RANK_2, Rank(pos.max_rank() - 1)));
-        kingRing[Us] = attacks_bb<KING>(s) | s;
+        kingRing[Us] = attacks_bb<KING_TYPE_TAG>(s) | s;
     }
 
     kingAttackersCount[Them] = popcount(kingRing[Us] & (pawn_attacks(Them) | shift_step<(Us == WHITE ? -1 : 1)>(active_pieces(Them, SHOGI_PAWN))));
@@ -486,7 +486,7 @@ namespace {
         b &= pos.board_bb(Us, Pt);
 
         if (pos.blockers_for_king(Us) & s)
-            b &= line_bb(pos.square<KING>(Us), s);
+            b &= line_bb(pos.square<KING_TYPE_TAG>(Us), s);
 
         attackedBy2[Us] |= attackedBy[Us][ALL_PIECES] & b;
         attackedBy[Us][Pt] |= b;
@@ -533,14 +533,14 @@ namespace {
                                 PieceValue[EG][Pt] - PieceValue[EG][pos.unpromoted_piece_on(s)]) / 8;
 
         // Penalty if the piece is far from the kings in drop variants
-        if ((pos.captures_to_hand() || pos.two_boards()) && pos.count<KING>(Them) && pos.count<KING>(Us))
+        if ((pos.captures_to_hand() || pos.two_boards()) && pos.count<KING_TYPE_TAG>(Them) && pos.count<KING_TYPE_TAG>(Us))
         {
             if (!(b & (kingRing[Us] | kingRing[Them])))
-                score -= KingProximity * distance(s, pos.square<KING>(Us)) * distance(s, pos.square<KING>(Them));
+                score -= KingProximity * distance(s, pos.square<KING_TYPE_TAG>(Us)) * distance(s, pos.square<KING_TYPE_TAG>(Them));
         }
 
-        else if (pos.count<KING>(Us) && (Pt == FERS || Pt == SILVER))
-            score -= EndgameKingProximity * (distance(s, pos.square<KING>(Us)) - 2);
+        else if (pos.count<KING_TYPE_TAG>(Us) && (Pt == FERS || Pt == SILVER))
+            score -= EndgameKingProximity * (distance(s, pos.square<KING_TYPE_TAG>(Us)) - 2);
 
         if (Pt == SOLDIER && (pos.pieces(Us, SOLDIER) & rank_bb(s) & adjacent_files_bb(s)))
             score += ConnectedSoldier;
@@ -568,8 +568,8 @@ namespace {
                 score += MinorBehindPawn;
 
             // Penalty if the piece is far from the king
-            if (pos.count<KING>(Us))
-            score -= KingProtector[Pt == BISHOP] * distance(pos.square<KING>(Us), s);
+            if (pos.count<KING_TYPE_TAG>(Us))
+            score -= KingProtector[Pt == BISHOP] * distance(pos.square<KING_TYPE_TAG>(Us), s);
 
             if (Pt == BISHOP)
             {
@@ -620,9 +620,9 @@ namespace {
                 }
 
                 // Penalty when trapped by the king, even more if the king cannot castle
-                if (mob <= 3 && pos.count<KING>(Us))
+                if (mob <= 3 && pos.count<KING_TYPE_TAG>(Us))
                 {
-                    File kf = file_of(pos.square<KING>(Us));
+                    File kf = file_of(pos.square<KING_TYPE_TAG>(Us));
                     if ((kf < FILE_E) == (file_of(s) < kf))
                         score -= TrappedRook * (1 + !pos.castling_rights(Us));
                 }
@@ -693,13 +693,13 @@ namespace {
     Rank r = relative_rank(Us, std::min(Rank((pos.max_rank() - 1) / 2 + 1), pos.max_rank()), pos.max_rank());
     Bitboard Camp = pos.board_bb() & ~forward_ranks_bb(Us, r);
 
-    if (!pos.count<KING>(Us) || !pos.checking_permitted() || pos.checkmate_value() != -VALUE_MATE)
+    if (!pos.count<KING_TYPE_TAG>(Us) || !pos.checking_permitted() || pos.checkmate_value() != -VALUE_MATE)
         return SCORE_ZERO;
 
     Bitboard weak, b1, b2, b3, safe, unsafeChecks = 0;
     Bitboard queenChecks, knightChecks, pawnChecks, otherChecks;
     int kingDanger = 0;
-    const Square ksq = pos.square<KING>(Us);
+    const Square ksq = pos.square<KING_TYPE_TAG>(Us);
 
     // Init the score with king shelter and enemy pawns storm
     Score score = pe->king_safety<Us>(pos);
@@ -723,7 +723,7 @@ namespace {
     for (PieceSet ps = pos.piece_types(); ps;)
     {
         PieceType pt = pop_lsb(ps);
-        switch (pt)
+        switch (pt == KING ? KING_TYPE_TAG : pt)
         {
         case QUEEN:
             // Enemy queen safe checks: we count them only if they are from squares from
@@ -772,7 +772,7 @@ namespace {
                     unsafeChecks |= otherChecks;
             }
             break;
-        case KING:
+        case KING_TYPE_TAG:
             break;
         default:
             otherChecks = (AttackRiderTypes[pt] & SPECIAL_RIDERS
@@ -918,7 +918,7 @@ namespace {
                 while (bExtBlast)
                 {
                     Square s = pop_lsb(bExtBlast);
-                    if (((attacks_bb<KING>(s) | s) & pos.pieces(Them, pt)) && !(attacks_bb<KING>(s) & pos.pieces(Us, pt)))
+                    if (((attacks_bb<KING_TYPE_TAG>(s) | s) & pos.pieces(Them, pt)) && !(attacks_bb<KING_TYPE_TAG>(s) & pos.pieces(Us, pt)))
                         explosions++;
                 }
                 int danger = 20 * attacks / (evasions + 1) + 40 * explosions;
@@ -1027,7 +1027,7 @@ namespace {
     const Direction Up   = pawn_push(Us);
 
     auto king_proximity = [&](Color c, Square s) {
-      return pos.extinction_value() == VALUE_MATE ? 0 : pos.count<KING>(c) ? std::min(distance(pos.square<KING>(c), s), 5) : 5;
+      return pos.extinction_value() == VALUE_MATE ? 0 : pos.count<KING_TYPE_TAG>(c) ? std::min(distance(pos.square<KING_TYPE_TAG>(c), s), 5) : 5;
     };
 
     Bitboard b, bb, squaresToQueen, unsafeSquares, blockedPassers, helpers;
@@ -1400,9 +1400,9 @@ namespace {
         && !pos.material_counting()
         && !(pos.flag_region(WHITE) || pos.flag_region(BLACK)))
     {
-    int outflanking = !pos.count<KING>(WHITE) || !pos.count<KING>(BLACK) ? 0
-                     :  distance<File>(pos.square<KING>(WHITE), pos.square<KING>(BLACK))
-                    + int(rank_of(pos.square<KING>(WHITE)) - rank_of(pos.square<KING>(BLACK)));
+    int outflanking = !pos.count<KING_TYPE_TAG>(WHITE) || !pos.count<KING_TYPE_TAG>(BLACK) ? 0
+                     :  distance<File>(pos.square<KING_TYPE_TAG>(WHITE), pos.square<KING_TYPE_TAG>(BLACK))
+                    + int(rank_of(pos.square<KING_TYPE_TAG>(WHITE)) - rank_of(pos.square<KING_TYPE_TAG>(BLACK)));
 
         pawnsOnBothFlanks =   (pos.pieces(PAWN) & QueenSide)
                             && (pos.pieces(PAWN) & KingSide);
@@ -1411,8 +1411,8 @@ namespace {
                            && pos.stalemate_value() == VALUE_DRAW
                            && !pawnsOnBothFlanks;
 
-    bool infiltration =   (pos.count<KING>(WHITE) && rank_of(pos.square<KING>(WHITE)) > RANK_4)
-                       || (pos.count<KING>(BLACK) && rank_of(pos.square<KING>(BLACK)) < RANK_5);
+    bool infiltration =   (pos.count<KING_TYPE_TAG>(WHITE) && rank_of(pos.square<KING_TYPE_TAG>(WHITE)) > RANK_4)
+                       || (pos.count<KING_TYPE_TAG>(BLACK) && rank_of(pos.square<KING_TYPE_TAG>(BLACK)) < RANK_5);
 
     // Compute the initiative bonus for the attacking side
     complexity =       9 * pe->passed_count()
@@ -1465,8 +1465,8 @@ namespace {
                 && pos.non_pawn_material(BLACK) == RookValueMg
                 && pos.count<PAWN>(strongSide) - pos.count<PAWN>(~strongSide) <= 1
                 && bool(KingSide & pos.pieces(strongSide, PAWN)) != bool(QueenSide & pos.pieces(strongSide, PAWN))
-                && pos.count<KING>(~strongSide)
-                && (attacks_bb<KING>(pos.square<KING>(~strongSide)) & pos.pieces(~strongSide, PAWN)))
+                && pos.count<KING_TYPE_TAG>(~strongSide)
+                && (attacks_bb<KING_TYPE_TAG>(pos.square<KING_TYPE_TAG>(~strongSide)) & pos.pieces(~strongSide, PAWN)))
             sf = 36;
         // For queen vs no queen endgames use scale factor
         // based on number of minors of side that doesn't have queen.

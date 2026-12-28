@@ -132,8 +132,8 @@ namespace {
 
     // Draw if it is stalemate or the black king can capture the pawn
     else if (   stm == BLACK
-             && (  !(attacks_bb<KING>(ksq[BLACK]) & ~(attacks_bb<KING>(ksq[WHITE]) | pawn_attacks_bb(WHITE, psq)))
-                 || (attacks_bb<KING>(ksq[BLACK]) & ~attacks_bb<KING>(ksq[WHITE]) & psq)))
+             && (  !(attacks_bb<KING_TYPE_TAG>(ksq[BLACK]) & ~(attacks_bb<KING_TYPE_TAG>(ksq[WHITE]) | pawn_attacks_bb(WHITE, psq)))
+                 || (attacks_bb<KING_TYPE_TAG>(ksq[BLACK]) & ~attacks_bb<KING_TYPE_TAG>(ksq[WHITE]) & psq)))
         result = DRAW;
 
     // Position will be classified later
@@ -156,7 +156,7 @@ namespace {
     const Result Bad  = (stm == WHITE ? DRAW  : WIN);
 
     Result r = INVALID;
-    Bitboard b = attacks_bb<KING>(ksq[stm]);
+    Bitboard b = attacks_bb<KING_TYPE_TAG>(ksq[stm]);
 
     while (b)
         r |= stm == WHITE ? db[index(BLACK, ksq[BLACK], pop_lsb(b), psq)]

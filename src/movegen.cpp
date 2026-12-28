@@ -367,12 +367,12 @@ namespace {
     brc &= ~promotions(brc, UpRight, true);
     blc &= ~promotions(blc, UpLeft, true);
 
-    if (Type == QUIET_CHECKS && pos.count<KING>(Them))
+    if (Type == QUIET_CHECKS && pos.count<KING_TYPE_TAG>(Them))
     {
         // To make a quiet check, you either make a direct check by pushing a pawn
         // or push a blocker pawn that is not on the same file as the enemy king.
         // Discovered check promotion has been already generated amongst the captures.
-        Square ksq = pos.square<KING>(Them);
+        Square ksq = pos.square<KING_TYPE_TAG>(Them);
         Bitboard dcCandidatePawns = pos.blockers_for_king(Them) & ~file_bb(ksq);
         b1 &= pawn_attacks_bb(Them, ksq) | shift_step<(Us == WHITE ? 1 : -1)>(dcCandidatePawns);
         b2 &= pawn_attacks_bb(Them, ksq) | shift_step<(Us == WHITE ? 2 : -2)>(dcCandidatePawns);
@@ -632,7 +632,7 @@ namespace {
             Bitboard friends = pos.pieces(Us) & ~square_bb(from);
             Bitboard region = pos.board_bb(Us, pt);
             auto visit = [&](auto&& self, Square current, int leg) -> void {
-                Bitboard next = attacks_bb<KING>(current) & region & ~friends;
+                Bitboard next = attacks_bb<KING_TYPE_TAG>(current) & region & ~friends;
                 while (next)
                 {
                     Square to = pop_lsb(next);
@@ -754,7 +754,7 @@ namespace {
 
     ExtMove* ordinaryBegin = moveList;
     constexpr bool Checks = Type == QUIET_CHECKS; // Reduce template instantiations
-    const Square ksq = pos.count<KING>(Us) ? pos.square<KING>(Us) : SQ_NONE;
+    const Square ksq = pos.count<KING_TYPE_TAG>(Us) ? pos.square<KING_TYPE_TAG>(Us) : SQ_NONE;
     Bitboard target;
 
     // Skip generating non-king moves when in double check
@@ -771,7 +771,7 @@ namespace {
                 target = ~pos.pieces(Us);
             // Leaper attacks can not be blocked
             Square checksq = lsb(pos.checkers());
-            if (LeaperAttacks[~Us][type_of(pos.piece_on(checksq))][checksq] & pos.square<KING>(Us))
+            if (LeaperAttacks[~Us][type_of(pos.piece_on(checksq))][checksq] & pos.square<KING_TYPE_TAG>(Us))
                 target = pos.checkers();
         }
 
@@ -779,15 +779,15 @@ namespace {
         target &= pos.board_bb();
 
         moveList = generate_pawn_moves<Us, Type>(pos, moveList, target);
-        for (PieceSet ps = pos.piece_types() & ~(piece_set(PAWN) | KING); ps;)
-            moveList = generate_moves<Us, Type>(pos, moveList, pop_lsb(ps), target, range);
+        for (PieceType pt : pos.variant()->ordinaryMoveTypes)
+            moveList = generate_moves<Us, Type>(pos, moveList, pt, target, range);
         // generate drops
         if (pos.piece_drops() && Type != CAPTURES && (pos.can_drop(Us, ALL_PIECES) || pos.two_boards()))
             for (PieceSet ps = pos.piece_types(); ps;)
                 moveList = generate_drops<Us, Type>(pos, moveList, pop_lsb(ps), target & ~pos.pieces(~Us));
 
         // Castling with non-king piece
-        if (!pos.count<KING>(Us) && Type != CAPTURES && pos.can_castle(Us & ANY_CASTLING))
+        if (!pos.count<KING_TYPE_TAG>(Us) && Type != CAPTURES && pos.can_castle(Us & ANY_CASTLING))
         {
             Square from = pos.castling_king_square(Us);
             for(CastlingRights cr : { Us & KING_SIDE, Us & QUEEN_SIDE } )
@@ -800,7 +800,7 @@ namespace {
         {
             if (Type != EVASIONS && (pos.pieces(Us, KING) & pos.gates(Us)))
             {
-                Square from = pos.square<KING>(Us);
+                Square from = pos.square<KING_TYPE_TAG>(Us);
                 Bitboard b = PseudoAttacks[WHITE][KNIGHT][from] & rank_bb(rank_of(from + (Us == WHITE ? NORTH : SOUTH)))
                     & target & ~pos.pieces();
                 while (b)
@@ -818,7 +818,7 @@ namespace {
         }
 
         // Workaround for passing: Execute a non-move with any piece
-        if (pos.pass(Us) && !pos.count<KING>(Us) && pos.pieces(Us))
+        if (pos.pass(Us) && !pos.count<KING_TYPE_TAG>(Us) && pos.pieces(Us))
             *moveList++ = make<SPECIAL>(lsb(pos.pieces(Us)), lsb(pos.pieces(Us)));
 
         //if "wall or move", generate walling action with null move
@@ -829,7 +829,7 @@ namespace {
     }
 
     // King moves
-    if (pos.count<KING>(Us) && (!Checks || pos.blockers_for_king(~Us) & ksq))
+    if (pos.count<KING_TYPE_TAG>(Us) && (!Checks || pos.blockers_for_king(~Us) & ksq))
     {
         Bitboard b = (  ((pos.attacks_from(Us, KING, ksq, range, !(pos.variant()->missileEffectPieces & KING)) & ~pos.prohibited_capture_targets(Us, KING)) & pos.pieces())
                       | (pos.moves_from(Us, KING, ksq, range, !(pos.variant()->missileEffectPieces & KING)) & ~pos.pieces())) & (Type == EVASIONS ? ~pos.pieces(Us) : target);

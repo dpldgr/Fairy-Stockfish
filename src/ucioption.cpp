@@ -87,6 +87,7 @@ using Geometry = std::pair<int, int>;
 struct VariantGeometry {
     Geometry board;
     Geometry containingBoard;
+    int pieceSetWords;
 
     Geometry padded_board() const {
         // The variant's board mask excludes internal padding.
@@ -104,11 +105,15 @@ void stop_for_geometry_change() {
     Threads.main()->wait_for_search_finished();
 }
 
-void load_geometry(Geometry geometry) {
-    const auto [files, ranks] = geometry;
-    variants.clear_all();
-    pieceMap.clear_all();
-    Bitboards::set_board_geometry(files, ranks);
+#ifdef FSF_RUNTIME_PIECE_SLOTS
+void set_piece_layout(int words) {
+    activePieceSetWords = words;
+    KING = PieceType(64 * words - 1);
+    CUSTOM_PIECES_END = CUSTOM_PIECES_ROYAL = KING - 1;
+}
+#endif
+
+void load_rules() {
     pieceMap.init();
     variants.init();
     for (const auto& source : variant_sources)
@@ -116,6 +121,19 @@ void load_geometry(Geometry geometry) {
         std::istringstream input(source);
         variants.parse_istream<false>(input, true);
     }
+}
+
+void load_geometry(Geometry geometry, int words = PIECE_SET_WORDS) {
+    const auto [files, ranks] = geometry;
+    variants.clear_all();
+    pieceMap.clear_all();
+#ifdef FSF_RUNTIME_PIECE_SLOTS
+    set_piece_layout(words);
+#else
+    (void)words;
+#endif
+    Bitboards::set_board_geometry(files, ranks);
+    load_rules();
 }
 
 void index_variant_geometries() {
@@ -133,7 +151,14 @@ void index_variant_geometries() {
         {
             const Geometry board{rules->maxFile + 1, rules->maxRank + 1};
             if (board_fits(board.first, board.second))
-                variant_geometries.try_emplace(name, VariantGeometry{board, geometry});
+            {
+#ifdef FSF_RUNTIME_PIECE_SLOTS
+                const int words = rules->pieceSetWords;
+#else
+                const int words = PIECE_SET_WORDS;
+#endif
+                variant_geometries.try_emplace(name, VariantGeometry{board, geometry, words});
+            }
         }
     }
 }
@@ -143,12 +168,12 @@ bool select_geometry(const string& name) {
     if (found == variant_geometries.end())
         return false;
     active_geometry = found->second.padded_board();
-    load_geometry(active_geometry);
+    load_geometry(active_geometry, found->second.pieceSetWords);
     if (variants.find(name) == variants.end())
     {
         // A child can inherit a template that needs a larger board.
         active_geometry = found->second.containingBoard;
-        load_geometry(active_geometry);
+        load_geometry(active_geometry, found->second.pieceSetWords);
     }
     Bitboards::init();
     return variants.find(name) != variants.end();
@@ -166,7 +191,7 @@ void finish_geometry_change() {
     Endgames::maps.first.clear();
     Endgames::maps.second.clear();
     Endgames::init();
-#ifdef FSF_GENERIC_BB64
+#if defined(FSF_GENERIC_BB64) || defined(FSF_RUNTIME_PIECE_SLOTS)
     Tablebases::init(Options["SyzygyPath"]);
 #endif
     Search::clear();
@@ -187,6 +212,33 @@ void load_stride_variants(string text) {
     active_geometry = {};
     on_variant_set(Options["UCI_Variant"]);
 }
+
+#ifdef FSF_RUNTIME_PIECE_SLOTS
+void check_stride_variants(std::istream& input) {
+    const int words = piece_set_words();
+    if (words == PIECE_SET_WORDS)
+    {
+        variants.parse_istream<true>(input);
+        return;
+    }
+
+    // Validate against the build's full capacity while keeping live positions
+    // and their pointers to the selected variant intact.
+    stop_for_geometry_change();
+    VariantMap savedVariants;
+    PieceMap savedPieces;
+    variants.swap(savedVariants);
+    pieceMap.swap(savedPieces);
+    set_piece_layout(PIECE_SET_WORDS);
+    load_rules();
+    variants.parse_istream<true>(input);
+    variants.clear_all();
+    pieceMap.clear_all();
+    set_piece_layout(words);
+    variants.swap(savedVariants);
+    pieceMap.swap(savedPieces);
+}
+#endif
 #endif
 
 void on_variant_path(const Option& o) {
@@ -228,13 +280,19 @@ void on_variant_set(const Option &o) {
         const string name = o;
         const auto& target = variant_geometries.at(name);
         stop_for_geometry_change();
-        if (target.padded_board() != active_geometry || variants.find(name) == variants.end())
+        if (   target.padded_board() != active_geometry
+            || target.pieceSetWords != piece_set_words()
+            || variants.find(name) == variants.end())
         {
             select_geometry(name);
             finish_geometry_change();
         }
         sync_cout << "info string " << name << " uses " << FILE_NB << "x" << RANK_NB
                   << " geometry" << sync_endl;
+#ifdef FSF_RUNTIME_PIECE_SLOTS
+        sync_cout << "info string " << name << " uses " << piece_set_words() * 64
+                  << " piece slots (king ID " << int(KING) << ")" << sync_endl;
+#endif
     }
 #endif
     // Re-initialize NNUE
@@ -280,7 +338,15 @@ bool prepare_replay_geometry(const string& name, string source, unsigned files, 
         initialized = select_geometry(name);
     }
     else
+    {
+#ifdef FSF_RUNTIME_PIECE_SLOTS
+        const int words = variants.find(name)->second->pieceSetWords;
+        if (words != piece_set_words())
+            load_geometry({std::max(MinGeometryDimension, int(files)),
+                           std::max(MinGeometryDimension, int(ranks))}, words);
+#endif
         Bitboards::init();
+    }
 
     const auto selected = variants.find(name);
     if (initialized && selected != variants.end() && !selected->second->twoBoards

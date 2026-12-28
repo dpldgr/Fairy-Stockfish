@@ -116,6 +116,26 @@ seirawanGating = true
         if not self.gating:
             self.assertIn('requires Seirawan gating', output)
 
+    @unittest.skipUnless(os.environ.get('RUNTIME_PIECE_SLOTS') == 'yes', 'requires runtime slot selection')
+    def test_slot_switches_on_the_same_geometry(self):
+        config = Path(self.temp.name) / 'runtime-slots.ini'
+        config.write_text(''.join(
+            f'[slots{slots}:chess]\ncustomPiece{slots - 39} = z:W\n'
+            'startFen = rnbqkbnr/pppppppp/8/8/Z7/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1\n'
+            for slots in (64, 128, 192, 256)
+        ))
+        order = (64, 128, 192, 256, 64)
+        commands = ['position startpos', f'check {config}', 'go perft 3', f'load {config}']
+        for slots in order:
+            commands.extend((f'setoption name UCI_Variant value slots{slots}', 'position startpos', 'go perft 3'))
+        commands.extend(('setoption name UCI_Variant value chess', 'position startpos', 'go perft 3', 'quit'))
+        output = self.run_engine('\n'.join(commands) + '\n')
+        self.assertNotIn('Invalid', output)
+        self.assertEqual(re.findall(r'^Nodes searched: (\d+)$', output, re.M),
+                         ['8902'] + ['10419'] * len(order) + ['8902'])
+        for slots in order:
+            self.assertIn(f'info string slots{slots} uses {slots} piece slots (king ID {slots - 1})', output)
+
     def test_automatic_allocation_fills_every_ordinary_custom_slot(self):
         symbols = ['x' + chr(97 + i // 26) + chr(97 + i % 26)
                    for i in range(self.slots - 39)]
@@ -125,7 +145,7 @@ seirawanGating = true
                           + definitions + '\nextinctionValue = loss\nextinctionPieceTypes = k\n'
                           'startFen = 7,k/8/8/8/8/8/8/7,K w - - 0 1\n')
         output = self.run_engine('quit\n', ('check', str(config)))
-        self.assertFalse(any(line and not line.startswith('Parsing variant:')
+        self.assertFalse(any(line and not line.startswith(('Parsing variant:', 'info string chess uses '))
                              for line in output.splitlines()[1:]), output)
         with config.open('a') as stream:
             stream.write('piece = overflow:K\n')

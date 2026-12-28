@@ -30,6 +30,13 @@ using std::string;
 
 namespace Stockfish {
 
+#ifdef FSF_RUNTIME_PIECE_SLOTS
+PieceType KING = KING_TYPE_TAG;
+PieceType CUSTOM_PIECES_END = PieceType(KING_TYPE_TAG - 1);
+PieceType CUSTOM_PIECES_ROYAL = PieceType(KING_TYPE_TAG - 1);
+int activePieceSetWords = PIECE_SET_WORDS;
+#endif
+
 VariantMap variants; // Global object
 
 namespace {
@@ -3225,6 +3232,9 @@ void Variant::resolve_baring_royal_types() {
 
 Variant* Variant::conclude() {
     usesPawnType = bool(pieceTypes & PAWN);
+    ordinaryMoveTypes.clear();
+    for (PieceSet types = pieceTypes & ~(piece_set(PAWN) | kingMask); types;)
+        ordinaryMoveTypes.push_back(pop_lsb(types));
 
     const PieceSet extinctionTargets = extinctionCondition.type != EXTINCTION_CONDITION_NONE
                                      ? extinctionConditionPieceTypes : extinctionPieceTypes;
@@ -3366,12 +3376,12 @@ Variant* Variant::conclude() {
         if (mobilityRegion[WHITE][pt] || mobilityRegion[BLACK][pt])
           restrictedMobility = true;
     }
-    fastAttacks =  !(pieceTypes & ~(CHESS_PIECES | COMMON_FAIRY_PIECES))
+    fastAttacks =  !(pieceTypes & ~(chess_pieces() | COMMON_FAIRY_PIECES))
                   && kingType == KING
                   && !restrictedMobility
                   && !cambodianMoves
                   && !diagonalLines && !hasLionDog && !tenjikuTripleStepPieceTypes && !hasBurn && !hasTypedAttacks;
-    fastAttacks2 =  !(pieceTypes & ~(SHOGI_PIECES | COMMON_STEP_PIECES))
+    fastAttacks2 =  !(pieceTypes & ~(shogi_pieces() | COMMON_STEP_PIECES))
                   && kingType == KING
                   && !restrictedMobility
                   && !cambodianMoves

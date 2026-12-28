@@ -209,7 +209,13 @@ struct Variant {
   bool twoBoards = false;
   int pieceValue[PHASE_NB][PIECE_TYPE_NB] = {};
   std::string customPiece[CUSTOM_PIECES_NB] = {};
-  PieceSet pieceTypes = CHESS_PIECES;
+  PieceSet pieceTypes = chess_pieces();
+  PieceType kingId = KING;
+  PieceSet kingMask = piece_set(kingId);
+  std::vector<PieceType> ordinaryMoveTypes;
+#ifdef FSF_RUNTIME_PIECE_SLOTS
+  int pieceSetWords = 1;
+#endif
   bool usesPawnType = true;
   std::string pieceToChar =  " PNBRQ" + std::string(KING - QUEEN - 1, ' ') + "K" + std::string(PIECE_COLOR_STRIDE - KING - 1, ' ')
                            + " pnbrq" + std::string(KING - QUEEN - 1, ' ') + "k" + std::string(PIECE_COLOR_STRIDE - KING - 1, ' ');
@@ -504,6 +510,12 @@ struct Variant {
       pieceToCharSynonyms[make_piece(WHITE, pt)] = symbol2.size() == 1 ? toupper(symbol2[0]) : ' ';
       pieceToCharSynonyms[make_piece(BLACK, pt)] = symbol2.size() == 1 ? tolower(symbol2[0]) : ' ';
       pieceTypes |= pt;
+#ifdef FSF_RUNTIME_PIECE_SLOTS
+      // Preserve the slot assignments of inherited and explicitly defined pieces
+      // when the rules are rebuilt with the selected layout.
+      if (pt != KING && pt != CUSTOM_PIECES_ROYAL)
+          pieceSetWords = std::max(pieceSetWords, (int(pt) + 2) / 64 + 1);
+#endif
       // Add betza notation for custom piece
       if (is_custom(pt))
           customPiece[pt - CUSTOM_PIECES] = betza;
