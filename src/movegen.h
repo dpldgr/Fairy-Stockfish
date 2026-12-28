@@ -55,51 +55,37 @@ inline bool operator<(const ExtMove& f, const ExtMove& s) {
 template<GenType>
 ExtMove* generate(const Position& pos, ExtMove* moveList);
 
-size_t move_list_capacity(const Position& pos);
+// Move lists and pickers acquire buffers in strictly nested order on each thread.
+class MoveBuffer {
+public:
+  explicit MoveBuffer(const Position& pos);
+  ~MoveBuffer();
+  MoveBuffer(const MoveBuffer&) = delete;
+  MoveBuffer& operator=(const MoveBuffer&) = delete;
+
+  ExtMove* data() const { return moves; }
+
+private:
+  ExtMove* moves;
+};
 
 /// The MoveList struct is a simple wrapper around generate(). It sometimes comes
 /// in handy to use this class instead of the low level generate() function.
 template<GenType T>
 struct MoveList {
 
-  
-#ifdef USE_HEAP_INSTEAD_OF_STACK_FOR_MOVE_LIST
-    explicit MoveList(const Position& pos)
-    {
-        this->moveList = (ExtMove*)malloc(sizeof(ExtMove) * move_list_capacity(pos));
-        if (this->moveList == 0)
-        {
-            printf("Error: Failed to allocate memory in heap.");
-            exit(1);
-        }
-        this->last = generate<T>(pos, this->moveList);
-    }
+  explicit MoveList(const Position& pos) : buffer(pos), last(generate<T>(pos, buffer.data())) {}
 
-    ~MoveList()
-    {
-        free(this->moveList);
-    }
-#else
-    explicit MoveList(const Position& pos) : last(generate<T>(pos, moveList))
-    {
-        ;
-    }
-#endif
-  
-  const ExtMove* begin() const { return moveList; }
+  const ExtMove* begin() const { return buffer.data(); }
   const ExtMove* end() const { return last; }
-  size_t size() const { return last - moveList; }
+  size_t size() const { return end() - begin(); }
   bool contains(Move move) const {
     return std::find(begin(), end(), move) != end();
   }
 
 private:
-    ExtMove* last;
-#ifdef USE_HEAP_INSTEAD_OF_STACK_FOR_MOVE_LIST
-    ExtMove* moveList = 0;
-#else
-    ExtMove moveList[MAX_MOVES];
-#endif
+  MoveBuffer buffer;
+  ExtMove* last;
 };
 
 } // namespace Stockfish

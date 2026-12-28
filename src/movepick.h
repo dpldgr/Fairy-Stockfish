@@ -21,7 +21,6 @@
 
 #include <array>
 #include <limits>
-#include <memory>
 #include <type_traits>
 
 #include "movegen.h"
@@ -208,15 +207,8 @@ private:
   Value threshold;
   Depth depth;
   int ply;
-#if PIECE_TYPE_CAPACITY > 64 || BOARD_SQUARES > 384
-  // Wide catalogues and area routes can exceed the fixed move-list bound.
-  std::unique_ptr<ExtMove[]> moveStorage{new ExtMove[pos.move_capacity()]};
-  ExtMove* moves = moveStorage.get();
-#else
-  ExtMove ordinaryMoves[MAX_MOVES];
-  std::unique_ptr<ExtMove[]> areaMoveStorage{(pos.variant()->tenjikuTripleStepPieceTypes || pos.variant()->hasContagiousCaptures) ? new ExtMove[pos.move_capacity()] : nullptr};
-  ExtMove* moves = areaMoveStorage ? areaMoveStorage.get() : ordinaryMoves;
-#endif
+  MoveBuffer moveStorage{pos};
+  ExtMove* const moves = moveStorage.data();
 };
 
 } // namespace Stockfish

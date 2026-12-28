@@ -18,6 +18,8 @@
 
 #include <cassert>
 #include <cstdint>
+#include <memory>
+#include <vector>
 
 #include "movegen.h"
 #include "position.h"
@@ -958,7 +960,39 @@ namespace {
 } // namespace
 
 
-size_t move_list_capacity(const Position& pos) { return pos.move_capacity(); }
+namespace {
+
+  struct PooledMoveBuffer {
+    std::unique_ptr<ExtMove[]> moves;
+    size_t capacity = 0;
+  };
+
+  // Growing the pool moves only the owners. Earlier lists keep their buffers
+  // while a nested search or move generator uses a later entry.
+  thread_local std::vector<PooledMoveBuffer> moveBuffers;
+  thread_local size_t usedMoveBuffers = 0;
+
+} // namespace
+
+MoveBuffer::MoveBuffer(const Position& pos) {
+  const size_t capacity = pos.move_capacity();
+  if (usedMoveBuffers == moveBuffers.size())
+      moveBuffers.emplace_back();
+
+  auto& entry = moveBuffers[usedMoveBuffers];
+  if (entry.capacity < capacity)
+  {
+      entry.moves.reset(new ExtMove[capacity]);
+      entry.capacity = capacity;
+  }
+  moves = entry.moves.get();
+  ++usedMoveBuffers;
+}
+
+MoveBuffer::~MoveBuffer() {
+  assert(usedMoveBuffers > 0 && moveBuffers[usedMoveBuffers - 1].moves.get() == moves);
+  --usedMoveBuffers;
+}
 
 /// <CAPTURES>     Generates all pseudo-legal captures plus queen promotions
 /// <QUIETS>       Generates all pseudo-legal non-captures and underpromotions

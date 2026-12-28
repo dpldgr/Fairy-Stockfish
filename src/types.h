@@ -487,22 +487,12 @@ inline unsigned pext(Bitboard b, Bitboard m) {
 }
 #endif
 
-//When defined, move list will be stored in heap. Delete this if you want to use stack to store move list. Using stack can cause overflow (Segmentation Fault) when the search is too deep.
-#define USE_HEAP_INSTEAD_OF_STACK_FOR_MOVE_LIST
-
 #ifdef ALLVARS
 constexpr int BASE_MAX_MOVES = 8192;
-#ifdef USE_HEAP_INSTEAD_OF_STACK_FOR_MOVE_LIST
-constexpr int MAX_PLY = 246;
-#else
-constexpr int MAX_PLY = 60;
-#endif
-/// endif USE_HEAP_INSTEAD_OF_STACK_FOR_MOVE_LIST
 #else
 constexpr int BASE_MAX_MOVES = 1024;
-constexpr int MAX_PLY = 246;
 #endif
-/// endif ALLVARS
+constexpr int MAX_PLY = 246;
 
 // Wider catalogues can offer both ordinary and promoted drops for every
 // type on every empty square. Preserve the original default-build bound.
