@@ -608,6 +608,10 @@ inline int edge_distance(File f, File maxFile = FILE_H) { return std::min(f, Fil
 inline int edge_distance(Rank r, Rank maxRank = RANK_8) { return std::min(r, Rank(maxRank - r)); }
 
 
+#if defined(FSF_VARIANT_STRIDE) && defined(USE_PEXT)
+Bitboard slider_pext_attacks(RiderType r, Square s, Bitboard occupied);
+#endif
+
 template<RiderType R>
 inline Bitboard rider_attacks_bb(Square s, Bitboard occupied) {
 
@@ -616,6 +620,10 @@ inline Bitboard rider_attacks_bb(Square s, Bitboard occupied) {
   return rider_attacks_bb_256(R, s, occupied);
 #else
   static_assert(R != NO_RIDER && !(R & (R - 1))); // exactly one bit
+#if defined(FSF_VARIANT_STRIDE) && defined(USE_PEXT)
+  if constexpr (R == RIDER_BISHOP || R == RIDER_ROOK_H || R == RIDER_ROOK_V)
+      return slider_pext_attacks(R, s, occupied);
+#endif
   const Magic& m =  R == RIDER_ROOK_H ? RookMagicsH[s]
                   : R == RIDER_ROOK_V ? RookMagicsV[s]
                   : R == RIDER_CANNON_H ? CannonMagicsH[s]
@@ -643,6 +651,10 @@ inline Bitboard rider_attacks_bb(RiderType R, Square s, Bitboard occupied) {
   extern Bitboard rider_attacks_bb_256(RiderType R, Square s, Bitboard occupied);
   return rider_attacks_bb_256(R, s, occupied);
 #else
+#if defined(FSF_VARIANT_STRIDE) && defined(USE_PEXT)
+  if (R & (RIDER_BISHOP | RIDER_ROOK_H | RIDER_ROOK_V))
+      return slider_pext_attacks(R, s, occupied);
+#endif
   const Magic& m = magics[lsb(R)][s]; // re-use Bitboard lsb for riders
   return m.attacks[m.index(occupied)];
 #endif

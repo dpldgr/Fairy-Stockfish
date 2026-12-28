@@ -82,9 +82,11 @@ namespace {
 
 #ifdef FSF_VARIANT_STRIDE
 #ifndef BITBOARD_MULTIWORD
+#ifndef USE_PEXT
   std::vector<Bitboard> RookTableH;
   std::vector<Bitboard> RookTableV;
   std::vector<Bitboard> BishopTable;
+#endif
   std::vector<Bitboard> CannonTableH;
   std::vector<Bitboard> CannonTableV;
   std::vector<Bitboard> LameDabbabaTable;
@@ -231,9 +233,9 @@ namespace {
 
   enum MovementType { RIDER, HOPPER, LAME_LEAPER, HOPPER_RANGE };
 
-#if defined(FSF_VARIANT_STRIDE) && !defined(BITBOARD_MULTIWORD)
-  template <MovementType MT>
-  void init_magics(std::vector<Bitboard>& table, Magic magics[], const std::map<Direction, int>& directions);
+#if defined(FSF_VARIANT_STRIDE) && (!defined(BITBOARD_MULTIWORD) || defined(USE_PEXT))
+  template <MovementType MT, typename Entry>
+  void init_magics(std::vector<Bitboard>& table, Entry magics[], const std::map<Direction, int>& directions);
 #else
   template <MovementType MT, size_t TableSize>
 #ifdef PRECOMPUTED_MAGICS
@@ -323,7 +325,7 @@ namespace {
     return b;
   }
 
-#ifndef BITBOARD_MULTIWORD
+#if !defined(BITBOARD_MULTIWORD) || (defined(FSF_VARIANT_STRIDE) && defined(USE_PEXT))
   Bitboard lame_leaper_path(std::map<Direction, int> directions, Square s) {
     Bitboard b = 0;
     for (const auto& i : directions)
@@ -458,7 +460,118 @@ Bitboard skip_checking_squares(Color c, PieceType pt, Square target, Bitboard oc
     return result;
 }
 
+#if defined(FSF_VARIANT_STRIDE) && defined(USE_PEXT)
+namespace {
+
+  enum SliderAxis { SLIDER_HORIZONTAL, SLIDER_VERTICAL, SLIDER_DIAGONAL, SLIDER_ANTIDIAGONAL, SLIDER_AXES };
+
+  struct SliderPextEntry {
+    Bitboard mask;
+    Bitboard* attacks;
 #ifdef BITBOARD_MULTIWORD
+    std::array<unsigned, BITBOARD_WORDS> shifts;
+#endif
+
+    template<int Words>
+    Bitboard lookup(Bitboard occupied) const {
+#ifdef BITBOARD_MULTIWORD
+        unsigned index = 0;
+        for (int word = BITBOARD_WORDS - 1; word >= BITBOARD_WORDS - Words; --word)
+            index |= unsigned(_pext_u64(occupied.b64[word], mask.b64[word])) << shifts[word];
+        return attacks[index];
+#else
+        return attacks[pext(occupied, mask)];
+#endif
+    }
+  };
+
+  struct SliderPextTable {
+    std::vector<Bitboard> attacks;
+    SliderPextEntry squares[SQUARE_NB];
+  };
+
+  // The second table per axis is used only when the opposite rays are split.
+  SliderPextTable sliderTables[2][SLIDER_AXES];
+  bool splitSliderRays;
+
+  void init_slider_table(SliderPextTable& table, const std::map<Direction, int>& directions) {
+      init_magics<RIDER>(table.attacks, table.squares, directions);
+#ifdef BITBOARD_MULTIWORD
+      for (Square s = SQ_MIN; s <= SQ_MAX; ++s)
+      {
+          auto& entry = table.squares[s];
+          unsigned shift = 0;
+          for (int word = BITBOARD_WORDS - 1; word >= 0; --word)
+          {
+              entry.shifts[word] = shift;
+              shift += software_popcount64(entry.mask.b64[word]);
+          }
+      }
+#endif
+  }
+
+  void init_slider_pext() {
+      splitSliderRays = FILE_NB > 12 || RANK_NB > 12;
+      const auto [north, northEast, east, southEast, south, southWest, west, northWest] = piece_compass();
+      const Direction directions[SLIDER_AXES][2] = {
+          {east, west}, {north, south}, {northEast, southWest}, {northWest, southEast}
+      };
+      for (int axis = 0; axis < SLIDER_AXES; ++axis)
+      {
+          const auto [forward, backward] = directions[axis];
+          if (splitSliderRays)
+          {
+              init_slider_table(sliderTables[0][axis], {{forward, 0}});
+              init_slider_table(sliderTables[1][axis], {{backward, 0}});
+          }
+          else
+          {
+              init_slider_table(sliderTables[0][axis], {{forward, 0}, {backward, 0}});
+              std::vector<Bitboard>().swap(sliderTables[1][axis].attacks);
+          }
+      }
+  }
+
+  template<int Words, bool Split>
+  Bitboard slider_pext_lookup(RiderType rider, Square s, Bitboard occupied) {
+      const auto axis_attacks = [&](SliderAxis axis) {
+          Bitboard attacks = sliderTables[0][axis].squares[s].lookup<Words>(occupied);
+          if constexpr (Split)
+              attacks |= sliderTables[1][axis].squares[s].lookup<Words>(occupied);
+          return attacks;
+      };
+      switch (rider)
+      {
+      case RIDER_ROOK_H: return axis_attacks(SLIDER_HORIZONTAL);
+      case RIDER_ROOK_V: return axis_attacks(SLIDER_VERTICAL);
+      default:
+          assert(rider == RIDER_BISHOP);
+          return axis_attacks(SLIDER_DIAGONAL) | axis_attacks(SLIDER_ANTIDIAGONAL);
+      }
+  }
+
+} // namespace
+
+Bitboard slider_pext_attacks(RiderType rider, Square s, Bitboard occupied) {
+#ifdef BITBOARD_MULTIWORD
+    if (splitSliderRays)
+        return slider_pext_lookup<BITBOARD_WORDS, true>(rider, s, occupied);
+    if (SQ_MAX < 64)
+        return slider_pext_lookup<1, false>(rider, s, occupied);
+    if (SQ_MAX < 128)
+        return slider_pext_lookup<2, false>(rider, s, occupied);
+    // Paired rays can cover at most 12x12, which fits in three words.
+    return slider_pext_lookup<3, false>(rider, s, occupied);
+#else
+    if (splitSliderRays)
+        return slider_pext_lookup<1, true>(rider, s, occupied);
+    return slider_pext_lookup<1, false>(rider, s, occupied);
+#endif
+}
+#endif
+
+#ifdef BITBOARD_MULTIWORD
+#if !defined(FSF_VARIANT_STRIDE) || !defined(USE_PEXT)
   enum RayIndex {
     RAY_NORTH, RAY_SOUTH, RAY_EAST, RAY_WEST,
     RAY_NORTH_EAST, RAY_SOUTH_WEST, RAY_NORTH_WEST, RAY_SOUTH_EAST,
@@ -477,16 +590,23 @@ Bitboard skip_checking_squares(Color c, PieceType pt, Square target, Bitboard oc
                    ? lsb(blockers) : msb(blockers);
     return attacks ^ RayBB[idx][blocker];
   }
+#endif
 
 Bitboard rider_attacks_bb_256(RiderType R, Square s, Bitboard occupied) {
   switch (R)
   {
+#if defined(FSF_VARIANT_STRIDE) && defined(USE_PEXT)
+  case RIDER_BISHOP:
+  case RIDER_ROOK_H:
+  case RIDER_ROOK_V: return slider_pext_attacks(R, s, occupied);
+#else
   case RIDER_BISHOP: return   ray_attacks(RAY_NORTH_EAST, s, occupied)
                             | ray_attacks(RAY_SOUTH_WEST, s, occupied)
                             | ray_attacks(RAY_NORTH_WEST, s, occupied)
                             | ray_attacks(RAY_SOUTH_EAST, s, occupied);
   case RIDER_ROOK_H: return ray_attacks(RAY_EAST, s, occupied) | ray_attacks(RAY_WEST, s, occupied);
   case RIDER_ROOK_V: return ray_attacks(RAY_NORTH, s, occupied) | ray_attacks(RAY_SOUTH, s, occupied);
+#endif
   case RIDER_CANNON_H: return sliding_attack<HOPPER>(RookDirectionsH, s, occupied);
   case RIDER_CANNON_V: return sliding_attack<HOPPER>(RookDirectionsV, s, occupied);
   case RIDER_LAME_DABBABA: return lame_leaper_attack(LameDabbabaDirections, s, occupied);
@@ -883,6 +1003,9 @@ void Bitboards::init() {
       sync_cout << "info string Bitboards::init(): init_magics begin" << sync_endl;
 
 #ifdef BITBOARD_MULTIWORD
+#if defined(FSF_VARIANT_STRIDE) && defined(USE_PEXT)
+  init_slider_pext();
+#else
   if (std::getenv("FSF_INIT_TELEMETRY"))
       sync_cout << "info string Bitboards::init(): init 256-bit ray attack masks" << sync_endl;
   const std::map<RayIndex, Direction> rayDirections {
@@ -893,6 +1016,7 @@ void Bitboards::init() {
   for (const auto& [idx, d] : rayDirections)
       for (Square s = SQ_MIN; s <= SQ_MAX; ++s)
           RayBB[idx][s] = sliding_attack<RIDER>({ { d, 0 } }, s, 0);
+#endif
 #elif defined(PRECOMPUTED_MAGICS)
   init_magics<RIDER>(RookTableH, RookMagicsH, RookDirectionsH, RookMagicHInit);
   init_magics<RIDER>(RookTableV, RookMagicsV, RookDirectionsV, RookMagicVInit);
@@ -909,9 +1033,13 @@ void Bitboards::init() {
   init_magics<HOPPER>(GrasshopperTableV, GrasshopperMagicsV, GrasshopperDirectionsV, GrasshopperMagicVInit);
   init_magics<HOPPER>(GrasshopperTableD, GrasshopperMagicsD, GrasshopperDirectionsD, GrasshopperMagicDInit);
 #else
+#if defined(FSF_VARIANT_STRIDE) && defined(USE_PEXT)
+  init_slider_pext();
+#else
   init_magics<RIDER>(RookTableH, RookMagicsH, RookDirectionsH);
   init_magics<RIDER>(RookTableV, RookMagicsV, RookDirectionsV);
   init_magics<RIDER>(BishopTable, BishopMagics, BishopDirections);
+#endif
   init_magics<HOPPER>(CannonTableH, CannonMagicsH, RookDirectionsH);
   init_magics<HOPPER>(CannonTableV, CannonMagicsV, RookDirectionsV);
   init_magics<LAME_LEAPER>(LameDabbabaTable, LameDabbabaMagics, LameDabbabaDirections);
@@ -980,9 +1108,9 @@ namespace {
   // www.chessprogramming.org/Magic_Bitboards. In particular, here we use the so
   // called "fancy" approach.
 
-#if defined(FSF_VARIANT_STRIDE) && !defined(BITBOARD_MULTIWORD)
-  template <MovementType MT>
-  void init_magics(std::vector<Bitboard>& table, Magic magics[], const std::map<Direction, int>& directions) {
+#if defined(FSF_VARIANT_STRIDE) && (!defined(BITBOARD_MULTIWORD) || defined(USE_PEXT))
+  template <MovementType MT, typename Entry>
+  void init_magics(std::vector<Bitboard>& table, Entry magics[], const std::map<Direction, int>& directions) {
     std::array<size_t, SQUARE_NB> offsets;
     size_t total = 0;
     for (Square s = SQ_MIN; s <= SQ_MAX; ++s)
