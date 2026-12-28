@@ -463,7 +463,7 @@ Bitboard skip_checking_squares(Color c, PieceType pt, Square target, Bitboard oc
 #if defined(FSF_VARIANT_STRIDE) && defined(USE_PEXT)
 namespace {
 
-  enum SliderAxis { SLIDER_HORIZONTAL, SLIDER_VERTICAL, SLIDER_DIAGONAL, SLIDER_ANTIDIAGONAL, SLIDER_AXES };
+  enum RookAxis { ROOK_HORIZONTAL, ROOK_VERTICAL, ROOK_AXES };
 
   struct SliderPextEntry {
     Bitboard mask;
@@ -490,9 +490,10 @@ namespace {
     SliderPextEntry squares[SQUARE_NB];
   };
 
-  // The second table per axis is used only when the opposite rays are split.
-  SliderPextTable sliderTables[2][SLIDER_AXES];
-  bool splitSliderRays;
+  // The second rook table per axis holds the opposite ray on larger boards.
+  SliderPextTable rookTables[2][ROOK_AXES];
+  SliderPextTable bishopTables[2];
+  bool splitRookRays;
 
   void init_slider_table(SliderPextTable& table, const std::map<Direction, int>& directions) {
       init_magics<RIDER>(table.attacks, table.squares, directions);
@@ -511,42 +512,54 @@ namespace {
   }
 
   void init_slider_pext() {
-      splitSliderRays = FILE_NB > 12 || RANK_NB > 12;
+      splitRookRays = FILE_NB > 12 || RANK_NB > 12;
       const auto [north, northEast, east, southEast, south, southWest, west, northWest] = piece_compass();
-      const Direction directions[SLIDER_AXES][2] = {
-          {east, west}, {north, south}, {northEast, southWest}, {northWest, southEast}
-      };
-      for (int axis = 0; axis < SLIDER_AXES; ++axis)
+      const Direction rookDirections[ROOK_AXES][2] = {{east, west}, {north, south}};
+      for (int axis = 0; axis < ROOK_AXES; ++axis)
       {
-          const auto [forward, backward] = directions[axis];
-          if (splitSliderRays)
+          const auto [forward, backward] = rookDirections[axis];
+          if (splitRookRays)
           {
-              init_slider_table(sliderTables[0][axis], {{forward, 0}});
-              init_slider_table(sliderTables[1][axis], {{backward, 0}});
+              init_slider_table(rookTables[0][axis], {{forward, 0}});
+              init_slider_table(rookTables[1][axis], {{backward, 0}});
           }
           else
           {
-              init_slider_table(sliderTables[0][axis], {{forward, 0}, {backward, 0}});
-              std::vector<Bitboard>().swap(sliderTables[1][axis].attacks);
+              init_slider_table(rookTables[0][axis], {{forward, 0}, {backward, 0}});
+              std::vector<Bitboard>().swap(rookTables[1][axis].attacks);
           }
+      }
+
+      if (splitRookRays)
+      {
+          init_slider_table(bishopTables[0], {{northEast, 0}, {southWest, 0}});
+          init_slider_table(bishopTables[1], {{northWest, 0}, {southEast, 0}});
+      }
+      else
+      {
+          init_slider_table(bishopTables[0], {{northEast, 0}, {southWest, 0}, {northWest, 0}, {southEast, 0}});
+          std::vector<Bitboard>().swap(bishopTables[1].attacks);
       }
   }
 
-  template<int Words, bool Split>
+  template<int Words, bool LargeBoard>
   Bitboard slider_pext_lookup(RiderType rider, Square s, Bitboard occupied) {
-      const auto axis_attacks = [&](SliderAxis axis) {
-          Bitboard attacks = sliderTables[0][axis].squares[s].lookup<Words>(occupied);
-          if constexpr (Split)
-              attacks |= sliderTables[1][axis].squares[s].lookup<Words>(occupied);
+      const auto rook_attacks = [&](RookAxis axis) {
+          Bitboard attacks = rookTables[0][axis].squares[s].lookup<Words>(occupied);
+          if constexpr (LargeBoard)
+              attacks |= rookTables[1][axis].squares[s].lookup<Words>(occupied);
           return attacks;
       };
       switch (rider)
       {
-      case RIDER_ROOK_H: return axis_attacks(SLIDER_HORIZONTAL);
-      case RIDER_ROOK_V: return axis_attacks(SLIDER_VERTICAL);
+      case RIDER_ROOK_H: return rook_attacks(ROOK_HORIZONTAL);
+      case RIDER_ROOK_V: return rook_attacks(ROOK_VERTICAL);
       default:
           assert(rider == RIDER_BISHOP);
-          return axis_attacks(SLIDER_DIAGONAL) | axis_attacks(SLIDER_ANTIDIAGONAL);
+          Bitboard attacks = bishopTables[0].squares[s].lookup<Words>(occupied);
+          if constexpr (LargeBoard)
+              attacks |= bishopTables[1].squares[s].lookup<Words>(occupied);
+          return attacks;
       }
   }
 
@@ -554,16 +567,16 @@ namespace {
 
 Bitboard slider_pext_attacks(RiderType rider, Square s, Bitboard occupied) {
 #ifdef BITBOARD_MULTIWORD
-    if (splitSliderRays)
+    if (splitRookRays)
         return slider_pext_lookup<BITBOARD_WORDS, true>(rider, s, occupied);
     if (SQ_MAX < 64)
         return slider_pext_lookup<1, false>(rider, s, occupied);
     if (SQ_MAX < 128)
         return slider_pext_lookup<2, false>(rider, s, occupied);
-    // Paired rays can cover at most 12x12, which fits in three words.
+    // Boards through 12x12 fit in three words.
     return slider_pext_lookup<3, false>(rider, s, occupied);
 #else
-    if (splitSliderRays)
+    if (splitRookRays)
         return slider_pext_lookup<1, true>(rider, s, occupied);
     return slider_pext_lookup<1, false>(rider, s, occupied);
 #endif
