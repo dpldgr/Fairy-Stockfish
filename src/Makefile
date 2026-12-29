@@ -19,6 +19,18 @@
 ### Section 1. General Configuration
 ### ==========================================================================
 
+# Record the caller's choices before defaults and overrides are applied. The
+# outer make exports even an empty list so sub-makes keep the same choices.
+ifeq ($(origin FSF_EXPLICIT_BUILD_OPTIONS),undefined)
+build_info_options := COMP ARCH COMPCXX EXE FSF_ARTIFACT_NAME largeboards \
+    board_files board_ranks bitboard_size runtime_bb_geometry runtime_piece_slots \
+    piece_slots gating binz largedata all precomputedmagics tiledmagics nnue \
+    debug optimize sanitize bits prefetch popcnt pext sse mmx sse2 ssse3 sse41 \
+    avx2 avx512 vnni256 vnni512 neon
+export FSF_EXPLICIT_BUILD_OPTIONS := $(strip $(foreach option,$(build_info_options),\
+    $(if $(filter command line,$(origin $(option))),$(option)=$($(option)))))
+endif
+
 ### Executable name
 ifeq ($(COMP),mingw)
 EXE = $(FSF_ARTIFACT_NAME).exe
@@ -923,7 +935,7 @@ clean: objclean profileclean
 	@rm -rf .dll-decompressor
 	@rm -f libbinz_replay.so libbinz_replay.dylib libbinz_replay.dll fsf-bb*-*.so fsf-bb*-*.dylib fsf-bb*-*.dll
 	@rm -f fsf-*-p*.so fsf-*-p*.dylib fsf-*-p*.dll
-	@rm -f .depend .build-config .build-config.tmp *.d *~ core
+	@rm -f .depend .build-config .build-config.tmp .build-config-version .build-config-version.tmp *.d *~ core
 
 # evaluation network (nnue)
 net:
@@ -1068,6 +1080,29 @@ $(OBJS): .build-config
 $(OBJS): private CXXFLAGS += $(DATAGEN_FLAGS)
 $(DATAGEN_OBJS): private CXXFLAGS += -MMD -MP
 
+# Source archives can be unpacked inside an unrelated Git checkout.
+build_git_sha = $(shell if prefix=$$(git -C .. rev-parse --show-prefix 2>/dev/null) && \
+    [ -z "$$prefix" ]; then git -C .. rev-parse HEAD 2>/dev/null | cut -c 1-8; fi)
+BUILD_GIT_SHA := $(build_git_sha)
+ifneq ($(BUILD_GIT_SHA),)
+BUILD_GIT_DATE := $(shell git -C .. show -s --date=format:%Y%m%d --format=%cd HEAD 2>/dev/null)
+BUILD_GIT_DIRTY := $(shell git -C .. diff --quiet --no-ext-diff HEAD -- 2>/dev/null; \
+    if [ $$? -eq 1 ]; then printf yes; fi)
+endif
+
+build_info_string = $(call shell_quote,"$(subst ",\",$(subst \,\\,$(1)))")
+BUILD_INFO_CPPFLAGS := $(if $(BUILD_GIT_SHA),-DGIT_SHA=$(BUILD_GIT_SHA)) \
+    $(if $(BUILD_GIT_DATE),-DGIT_DATE=$(BUILD_GIT_DATE)) \
+    $(if $(BUILD_GIT_DIRTY),-DGIT_DIFFINDEX=1) \
+    -DFSF_BUILD_OPTIONS=$(call build_info_string,$(FSF_EXPLICIT_BUILD_OPTIONS))
+
+.build-config-version: FORCE
+	@printf '%s\n' $(call shell_quote,$(BUILD_INFO_CPPFLAGS)) > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+
+misc.o: .build-config-version
+misc.o: private override CPPFLAGS += $(BUILD_INFO_CPPFLAGS)
+
 # The library has its own objects so PIC, visibility and board flags cannot mix
 # with an executable build. It uses the same engine sources and compiler options.
 DLL_BUILD_DIR = .dll-decompressor/$(FSF_ARTIFACT_NAME)
@@ -1096,6 +1131,8 @@ $(DLL_BUILD_DIR)/.build-config: FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 
 $(DLL_BUILD_DIR)/fsf_replay.o: DLL_LOCAL_FLAGS = -fexceptions
+$(DLL_BUILD_DIR)/misc.o: .build-config-version
+$(DLL_BUILD_DIR)/misc.o: private override CPPFLAGS += $(BUILD_INFO_CPPFLAGS)
 
 $(DLL_BUILD_DIR)/%.o: %.cpp $(DLL_BUILD_DIR)/.build-config
 	@mkdir -p $(@D)

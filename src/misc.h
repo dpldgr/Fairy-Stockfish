@@ -31,6 +31,7 @@
 namespace Stockfish {
 
 std::string engine_info(bool to_uci = false, bool to_xboard = false);
+std::string build_info();
 std::string compiler_info();
 void prefetch(void* addr);
 void start_logger(const std::string& fname);

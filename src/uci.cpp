@@ -767,6 +767,7 @@ void UCI::loop(int argc, char* argv[]) {
       else if (token == "d")        print_position_debug(pos, is);
       else if (token == "eval")     trace_eval(pos);
       else if (token == "compiler") sync_cout << compiler_info() << sync_endl;
+      else if (token == "build_info") sync_cout << "info string build " << build_info() << sync_endl;
       else if (token == "export_net")
       {
           std::optional<std::string> filename;
