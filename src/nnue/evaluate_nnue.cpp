@@ -40,6 +40,14 @@ namespace Stockfish::Eval::NNUE {
   // Evaluation function
   AlignedPtr<Network> network[LayerStacks];
 
+  // A-256x2-1 uses the standard NNUE header and a single direct head.
+  constexpr std::uint32_t QuickSCReLU = 0xa2561001u;
+  constexpr std::uint32_t QuickCReLU = 0xa2561002u;
+  LargePagePtr<QuickFeatureTransformer> quickTransformer;
+  std::uint32_t quickHeadHash;
+  std::int32_t quickBias;
+  std::int16_t quickWeights[2 * QuickWidth];
+
   // Evaluation function file name
   std::string fileName;
   std::string netDescription;
@@ -119,7 +127,29 @@ namespace Stockfish::Eval::NNUE {
 
     std::uint32_t hashValue;
     if (!read_header(stream, &hashValue, &netDescription)) return false;
+    const auto head = hashValue ^ QuickFeatureTransformer::get_hash_value();
+    if (head == QuickSCReLU || head == QuickCReLU)
+    {
+      if (Features::A::get_dimensions() > QuickFeatureTransformer::InputDimensions)
+        return false;
+      LargePagePtr<QuickFeatureTransformer> transformer;
+      Detail::initialize(transformer);
+      if (!Detail::read_parameters(stream, *transformer)
+          || read_little_endian<std::uint32_t>(stream) != head)
+        return false;
+      quickBias = read_little_endian<std::int32_t>(stream);
+      read_little_endian<std::int16_t>(stream, quickWeights, 2 * QuickWidth);
+      if (!stream || stream.peek() != std::ios::traits_type::eof())
+        return false;
+      quickHeadHash = head;
+      quickTransformer = std::move(transformer);
+      featureTransformer.reset();
+      for (auto& layer : network)
+        layer.reset();
+      return true;
+    }
     if (hashValue != HashValue) return false;
+    initialize();
     if (!Detail::read_parameters(stream, *featureTransformer)) return false;
     for (std::size_t i = 0; i < LayerStacks; ++i)
       if (!Detail::read_parameters(stream, *(network[i]))) return false;
@@ -129,6 +159,17 @@ namespace Stockfish::Eval::NNUE {
   // Write network parameters
   bool write_parameters(std::ostream& stream) {
 
+    if (quickTransformer)
+    {
+      if (!write_header(stream, quickHeadHash ^ QuickFeatureTransformer::get_hash_value(), netDescription)
+          || !Detail::write_parameters(stream, *quickTransformer))
+        return false;
+      write_little_endian<std::uint32_t>(stream, quickHeadHash);
+      write_little_endian<std::int32_t>(stream, quickBias);
+      for (auto weight : quickWeights)
+        write_little_endian<std::int16_t>(stream, weight);
+      return bool(stream);
+    }
     if (!write_header(stream, HashValue, netDescription)) return false;
     if (!Detail::write_parameters(stream, *featureTransformer)) return false;
     for (std::size_t i = 0; i < LayerStacks; ++i)
@@ -136,8 +177,25 @@ namespace Stockfish::Eval::NNUE {
     return (bool)stream;
   }
 
+  template<bool Squared>
+  static Value evaluate_quick(const Position& pos) {
+    alignas(CacheLineSize) TransformedFeatureType input[2 * QuickWidth];
+    quickTransformer->transform(pos, input, 0);
+    constexpr int Scale = Squared ? 127 * 127 : 127;
+    std::int64_t sum = std::int64_t(quickBias) * Scale;
+    for (IndexType i = 0; i < 2 * QuickWidth; ++i)
+    {
+      const int x = input[i];
+      sum += (Squared ? x * x : x) * quickWeights[i];
+    }
+    return Value(sum / (Scale * OutputScale));
+  }
+
   // Evaluation function. Perform differential calculation.
   Value evaluate(const Position& pos, bool adjusted) {
+
+    if (quickTransformer)
+      return quickHeadHash == QuickSCReLU ? evaluate_quick<true>(pos) : evaluate_quick<false>(pos);
 
     // We manually align the arrays on the stack because with gcc < 9.3
     // overaligning stack variables with alignas() doesn't work correctly.
@@ -187,6 +245,13 @@ namespace Stockfish::Eval::NNUE {
   };
 
   static NnueEvalTrace trace_evaluate(const Position& pos) {
+
+    if (quickTransformer)
+    {
+      NnueEvalTrace result{};
+      result.positional[0] = evaluate(pos, false);
+      return result;
+    }
 
     // We manually align the arrays on the stack because with gcc < 9.3
     // overaligning stack variables with alignas() doesn't work correctly.
@@ -367,7 +432,7 @@ namespace Stockfish::Eval::NNUE {
        << "|            |   (PSQT)   |  (Layers)  |            |\n"
        << "+------------+------------+------------+------------+\n";
 
-    for (std::size_t bucket = 0; bucket < LayerStacks; ++bucket)
+    for (std::size_t bucket = 0; bucket < (quickTransformer ? 1 : LayerStacks); ++bucket)
     {
       char buffer[3][8];
       std::memset(buffer, '\0', sizeof(buffer));
@@ -395,9 +460,13 @@ namespace Stockfish::Eval::NNUE {
   // Load eval, from a file stream or a memory stream
   bool load_eval(std::string name, std::istream& stream) {
 
-    initialize();
-    fileName = name;
-    return read_parameters(stream);
+    quickTransformer.reset();
+    fileName.clear();
+    if (!read_parameters(stream))
+      return false;
+    ++accumulatorNetworkGeneration;
+    fileName = std::move(name);
+    return true;
   }
 
   // Save eval, to a file stream or a memory stream

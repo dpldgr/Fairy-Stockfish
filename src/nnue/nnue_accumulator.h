@@ -29,6 +29,7 @@ namespace Stockfish::Eval::NNUE {
   struct alignas(CacheLineSize) Accumulator {
     std::int16_t accumulation[2][TransformedFeatureDimensions];
     std::int32_t psqtAccumulation[2][PSQTBuckets];
+    std::uint64_t networkGeneration;
     bool computed[2];
   };
 

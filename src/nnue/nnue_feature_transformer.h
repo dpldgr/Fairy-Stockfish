@@ -23,6 +23,7 @@
 
 #include "nnue_common.h"
 #include "nnue_architecture.h"
+#include "../position.h"
 
 #include <cstring> // std::memset()
 
@@ -163,13 +164,13 @@ namespace Stockfish::Eval::NNUE {
 
 
 
+  inline std::uint64_t accumulatorNetworkGeneration = 0;
+
   // Input feature converter
-  class FeatureTransformer {
+  template<class FeatureSet, IndexType HalfDimensions, IndexType PSQTBuckets>
+  class FeatureTransformerImpl {
 
    private:
-    // Number of output dimensions for one side
-    static constexpr IndexType HalfDimensions = TransformedFeatureDimensions;
-
     #ifdef VECTOR
     static constexpr IndexType TileHeight = NumRegs * sizeof(vec_t) / 2;
     static constexpr IndexType PsqtTileHeight = NumPsqtRegs * sizeof(psqt_vec_t) / 4;
@@ -223,7 +224,7 @@ namespace Stockfish::Eval::NNUE {
       const auto& accumulation = pos.state()->accumulator.accumulation;
       const auto& psqtAccumulation = pos.state()->accumulator.psqtAccumulation;
 
-      const auto psqt = (
+      const auto psqt = PSQTBuckets == 0 ? 0 : (
             psqtAccumulation[perspectives[0]][bucket]
           - psqtAccumulation[perspectives[1]][bucket]
         ) / 2;
@@ -383,7 +384,20 @@ namespace Stockfish::Eval::NNUE {
       // of the estimated gain in terms of features to be added/subtracted.
       StateInfo *st = pos.state(), *next = nullptr;
       int gain = FeatureSet::refresh_cost(pos);
-      while (st->previous && !st->accumulator.computed[perspective])
+      const auto computed = [perspective](const StateInfo* state) {
+        return state->accumulator.computed[perspective]
+            && state->accumulator.networkGeneration == accumulatorNetworkGeneration;
+      };
+      const auto mark_computed = [perspective](Accumulator& accumulator) {
+        if ((!accumulator.computed[WHITE] && !accumulator.computed[BLACK])
+            || accumulator.networkGeneration != accumulatorNetworkGeneration)
+        {
+          accumulator.networkGeneration = accumulatorNetworkGeneration;
+          accumulator.computed[WHITE] = accumulator.computed[BLACK] = false;
+        }
+        accumulator.computed[perspective] = true;
+      };
+      while (st->previous && !computed(st))
       {
         // This governs when a full feature refresh is needed and how many
         // updates are better than just one full refresh.
@@ -394,7 +408,7 @@ namespace Stockfish::Eval::NNUE {
         st = st->previous;
       }
 
-      if (st->accumulator.computed[perspective])
+      if (computed(st))
       {
         if (next == nullptr)
           return;
@@ -412,8 +426,8 @@ namespace Stockfish::Eval::NNUE {
             ksq, st2, perspective, removed[1], added[1], pos);
 
         // Mark the accumulators as computed.
-        next->accumulator.computed[perspective] = true;
-        pos.state()->accumulator.computed[perspective] = true;
+        mark_computed(next->accumulator);
+        mark_computed(pos.state()->accumulator);
 
         // Now update the accumulators listed in states_to_update[], where the last element is a sentinel.
         StateInfo *states_to_update[3] =
@@ -533,7 +547,7 @@ namespace Stockfish::Eval::NNUE {
       {
         // Refresh the accumulator
         auto& accumulator = pos.state()->accumulator;
-        accumulator.computed[perspective] = true;
+        mark_computed(accumulator);
         IndexList active;
         FeatureSet::append_active_indices(pos, perspective, active);
 
@@ -607,8 +621,12 @@ namespace Stockfish::Eval::NNUE {
 
     alignas(CacheLineSize) BiasType biases[HalfDimensions];
     alignas(CacheLineSize) WeightType weights[HalfDimensions * InputDimensions];
-    alignas(CacheLineSize) PSQTWeightType psqtWeights[InputDimensions * PSQTBuckets];
+    alignas(CacheLineSize) PSQTWeightType psqtWeights[PSQTBuckets ? InputDimensions * PSQTBuckets : 1];
   };
+
+  using FeatureTransformer = FeatureTransformerImpl<FeatureSet, TransformedFeatureDimensions, PSQTBuckets>;
+  constexpr IndexType QuickWidth = 256;
+  using QuickFeatureTransformer = FeatureTransformerImpl<Features::A, QuickWidth, 0>;
 
 }  // namespace Stockfish::Eval::NNUE
 

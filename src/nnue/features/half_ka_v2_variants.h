@@ -36,7 +36,8 @@ namespace Stockfish::Eval::NNUE::Features {
 
   // Feature HalfKAv2: Combination of the position of own king
   // and the position of pieces
-  class HalfKAv2Variants {
+  template<bool KingRelative>
+  class VariantFeatures {
 
     // Orient a square according to perspective (rotates by 180 for black)
     static Square orient(Color perspective, Square s, const Position& pos);
@@ -49,20 +50,26 @@ namespace Stockfish::Eval::NNUE::Features {
 
    public:
     // Feature name
-    static constexpr const char* Name = "HalfKAv2(Friend)";
+    static constexpr const char* Name = KingRelative ? "HalfKAv2(Friend)" : "A";
 
     // Hash value embedded in the evaluation file
-    static constexpr std::uint32_t HashValue = 0x5f234cb8u;
+    static constexpr std::uint32_t HashValue = KingRelative ? 0x5f234cb8u : 0xa2560201u;
 
     // Number of feature dimensions
-    static constexpr IndexType Dimensions = static_cast<IndexType>(SQUARE_NB) * static_cast<IndexType>(SQUARE_NB) * 19;
+    static constexpr IndexType Dimensions = KingRelative
+        ? static_cast<IndexType>(SQUARE_NB) * SQUARE_NB * 19
+        : 2 * PIECE_TYPE_CAPACITY * (SQUARE_NB + 2 * BOARD_FILES);
 
     static IndexType get_dimensions() {
-      return currentNnueVariant->nnueDimensions;
+      const auto& variant = *currentNnueVariant;
+      if constexpr (KingRelative)
+        return variant.nnueDimensions;
+      return 2 * variant.pieceTypes.count() * (variant.maxFile + 1)
+             * (variant.maxRank + 1 + 2 * variant.nnueUsePockets);
     }
 
     // Maximum number of simultaneously active features.
-    static constexpr IndexType MaxActiveDimensions = 128;
+    static constexpr IndexType MaxActiveDimensions = KingRelative ? 128 : SQUARE_NB + 128;
 
     // Get a list of indices for active features
     static void append_active_indices(
@@ -88,6 +95,9 @@ namespace Stockfish::Eval::NNUE::Features {
     // a full accumulator refresh is required.
     static bool requires_refresh(StateInfo* st, Color perspective, const Position& pos);
   };
+
+  using HalfKAv2Variants = VariantFeatures<true>;
+  using A = VariantFeatures<false>;
 
 }  // namespace Stockfish::Eval::NNUE::Features
 

@@ -31,28 +31,42 @@ namespace Stockfish::Eval::NNUE::Features {
 
   // Orient a square according to perspective (rotates by 180 for black)
   // Missing kings map to index 0 (SQ(FILE_A, RANK_1))
-  inline Square HalfKAv2Variants::orient(Color perspective, Square s, const Position& pos) {
-    return s != SQ_NONE ? to_variant_square(  perspective == WHITE || (pos.flag_region(BLACK) & Rank8BB) ? s
+  template<bool KingRelative>
+  inline Square VariantFeatures<KingRelative>::orient(Color perspective, Square s, const Position& pos) {
+    return s != SQ_NONE ? to_variant_square(  perspective == WHITE || (KingRelative && (pos.flag_region(BLACK) & Rank8BB)) ? s
                                             : flip_rank(s, pos.max_rank()), pos) : SQ(FILE_A, RANK_1);
   }
 
   // Index of a feature for a given king position and another piece on some square
-  inline IndexType HalfKAv2Variants::make_index(Color perspective, Square s, Piece pc, Square ksq, const Position& pos) {
-    return IndexType(orient(perspective, s, pos) + pos.nnue_piece_square_index(perspective, pc) + pos.nnue_king_square_index(ksq));
+  template<bool KingRelative>
+  inline IndexType VariantFeatures<KingRelative>::make_index(Color perspective, Square s, Piece pc, Square ksq, const Position& pos) {
+    if constexpr (KingRelative)
+      return IndexType(orient(perspective, s, pos) + pos.nnue_piece_square_index(perspective, pc)
+                       + pos.nnue_king_square_index(ksq));
+    const auto squares = (pos.max_file() + 1) * (pos.max_rank() + 1);
+    const auto plane = 2 * pos.variant()->nnue_piece_index(type_of(pc)) + (color_of(pc) != perspective);
+    return IndexType(orient(perspective, s, pos) + plane * squares);
   }
 
   // Index of a feature for a given king position and another piece on some square
-  inline IndexType HalfKAv2Variants::make_index(Color perspective, int handCount, Piece pc, Square ksq, const Position& pos) {
-    return IndexType(handCount + pos.nnue_piece_hand_index(perspective, pc) + pos.nnue_king_square_index(ksq));
+  template<bool KingRelative>
+  inline IndexType VariantFeatures<KingRelative>::make_index(Color perspective, int handCount, Piece pc, Square ksq, const Position& pos) {
+    if constexpr (KingRelative)
+      return IndexType(handCount + pos.nnue_piece_hand_index(perspective, pc) + pos.nnue_king_square_index(ksq));
+    const auto files = pos.max_file() + 1;
+    const auto squares = files * (pos.max_rank() + 1);
+    const auto plane = 2 * pos.variant()->nnue_piece_index(type_of(pc)) + (color_of(pc) != perspective);
+    return IndexType(2 * pos.piece_types().count() * squares + plane * (2 * files) + handCount);
   }
 
   // Get a list of indices for active features
-  void HalfKAv2Variants::append_active_indices(
+  template<bool KingRelative>
+  void VariantFeatures<KingRelative>::append_active_indices(
     const Position& pos,
     Color perspective,
     ValueListInserter<IndexType> active
   ) {
-    Square oriented_ksq = orient(perspective, pos.nnue_king_square(perspective), pos);
+    Square oriented_ksq = KingRelative ? orient(perspective, pos.nnue_king_square(perspective), pos) : SQ_NONE;
     Bitboard bb = pos.pieces(WHITE) | pos.pieces(BLACK);
     while (bb)
     {
@@ -74,7 +88,8 @@ namespace Stockfish::Eval::NNUE::Features {
 
   // append_changed_indices() : get a list of indices for recently changed features
 
-  void HalfKAv2Variants::append_changed_indices(
+  template<bool KingRelative>
+  void VariantFeatures<KingRelative>::append_changed_indices(
     Square ksq,
     StateInfo* st,
     Color perspective,
@@ -83,30 +98,37 @@ namespace Stockfish::Eval::NNUE::Features {
     const Position& pos
   ) {
     const auto& dp = st->dirtyPiece;
-    Square oriented_ksq = orient(perspective, ksq, pos);
+    Square oriented_ksq = KingRelative ? orient(perspective, ksq, pos) : SQ_NONE;
     for (int i = 0; i < dp.dirty_num; ++i) {
       Piece pc = dp.piece[i];
       if (dp.from[i] != SQ_NONE)
         removed.push_back(make_index(perspective, dp.from[i], pc, oriented_ksq, pos));
-      else if (dp.handPiece[i] != NO_PIECE)
+      else if ((KingRelative || pos.nnue_use_pockets()) && dp.handPiece[i] != NO_PIECE)
         removed.push_back(make_index(perspective, dp.handCount[i] - 1, dp.handPiece[i], oriented_ksq, pos));
       if (dp.to[i] != SQ_NONE)
         added.push_back(make_index(perspective, dp.to[i], pc, oriented_ksq, pos));
-      else if (dp.handPiece[i] != NO_PIECE)
+      else if ((KingRelative || pos.nnue_use_pockets()) && dp.handPiece[i] != NO_PIECE)
         added.push_back(make_index(perspective, dp.handCount[i] - 1, dp.handPiece[i], oriented_ksq, pos));
     }
   }
 
-  int HalfKAv2Variants::update_cost(StateInfo* st) {
+  template<bool KingRelative>
+  int VariantFeatures<KingRelative>::update_cost(StateInfo* st) {
     return st->dirtyPiece.dirty_num;
   }
 
-  int HalfKAv2Variants::refresh_cost(const Position& pos) {
+  template<bool KingRelative>
+  int VariantFeatures<KingRelative>::refresh_cost(const Position& pos) {
     return pos.count<ALL_PIECES>();
   }
 
-  bool HalfKAv2Variants::requires_refresh(StateInfo* st, Color perspective, const Position& pos) {
-    return st->dirtyPiece.piece[0] == make_piece(perspective, pos.nnue_king()) || pos.flip_enclosed_pieces();
+  template<bool KingRelative>
+  bool VariantFeatures<KingRelative>::requires_refresh(StateInfo* st, Color perspective, const Position& pos) {
+    return (KingRelative && st->dirtyPiece.piece[0] == make_piece(perspective, pos.nnue_king()))
+        || pos.flip_enclosed_pieces();
   }
+
+  template class VariantFeatures<true>;
+  template class VariantFeatures<false>;
 
 }  // namespace Stockfish::Eval::NNUE::Features
