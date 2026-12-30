@@ -23,6 +23,7 @@
 #include <sstream>
 #include <iomanip>
 #include <fstream>
+#include <array>
 
 #include "../evaluate.h"
 #include "../position.h"
@@ -40,13 +41,28 @@ namespace Stockfish::Eval::NNUE {
   // Evaluation function
   AlignedPtr<Network> network[LayerStacks];
 
-  // A-256x2-1 uses the standard NNUE header and a single direct head.
+  // Quick Starter shares a transformer across its direct output heads.
   constexpr std::uint32_t QuickSCReLU = 0xa2561001u;
   constexpr std::uint32_t QuickCReLU = 0xa2561002u;
+  constexpr std::uint32_t Quick8SCReLU = 0xa2568001u;
+  constexpr std::uint32_t Quick8CReLU = 0xa2568002u;
+  struct QuickHead {
+    std::int32_t bias;
+    std::int16_t weights[2 * QuickWidth];
+  };
   LargePagePtr<QuickFeatureTransformer> quickTransformer;
   std::uint32_t quickHeadHash;
-  std::int32_t quickBias;
-  std::int16_t quickWeights[2 * QuickWidth];
+  std::array<QuickHead, LayerStacks> quickHeads;
+
+  static std::size_t quick_head_count(std::uint32_t hash) {
+    if (hash == QuickSCReLU || hash == QuickCReLU)
+      return 1;
+    return hash == Quick8SCReLU || hash == Quick8CReLU ? LayerStacks : 0;
+  }
+
+  static std::size_t piece_count_bucket(const Position& pos) {
+    return std::min((pos.count<ALL_PIECES>() - 1) * 8 / currentNnueVariant->nnueMaxPieces, 7);
+  }
 
   // Evaluation function file name
   std::string fileName;
@@ -128,7 +144,7 @@ namespace Stockfish::Eval::NNUE {
     std::uint32_t hashValue;
     if (!read_header(stream, &hashValue, &netDescription)) return false;
     const auto head = hashValue ^ QuickFeatureTransformer::get_hash_value();
-    if (head == QuickSCReLU || head == QuickCReLU)
+    if (const auto count = quick_head_count(head))
     {
       if (Features::A::get_dimensions() > QuickFeatureTransformer::InputDimensions)
         return false;
@@ -137,11 +153,16 @@ namespace Stockfish::Eval::NNUE {
       if (!Detail::read_parameters(stream, *transformer)
           || read_little_endian<std::uint32_t>(stream) != head)
         return false;
-      quickBias = read_little_endian<std::int32_t>(stream);
-      read_little_endian<std::int16_t>(stream, quickWeights, 2 * QuickWidth);
+      std::array<QuickHead, LayerStacks> heads{};
+      for (std::size_t bucket = 0; bucket < count; ++bucket)
+      {
+        heads[bucket].bias = read_little_endian<std::int32_t>(stream);
+        read_little_endian<std::int16_t>(stream, heads[bucket].weights, 2 * QuickWidth);
+      }
       if (!stream || stream.peek() != std::ios::traits_type::eof())
         return false;
       quickHeadHash = head;
+      quickHeads = heads;
       quickTransformer = std::move(transformer);
       featureTransformer.reset();
       for (auto& layer : network)
@@ -165,9 +186,13 @@ namespace Stockfish::Eval::NNUE {
           || !Detail::write_parameters(stream, *quickTransformer))
         return false;
       write_little_endian<std::uint32_t>(stream, quickHeadHash);
-      write_little_endian<std::int32_t>(stream, quickBias);
-      for (auto weight : quickWeights)
-        write_little_endian<std::int16_t>(stream, weight);
+      const auto count = quick_head_count(quickHeadHash);
+      for (std::size_t bucket = 0; bucket < count; ++bucket)
+      {
+        write_little_endian<std::int32_t>(stream, quickHeads[bucket].bias);
+        for (auto weight : quickHeads[bucket].weights)
+          write_little_endian<std::int16_t>(stream, weight);
+      }
       return bool(stream);
     }
     if (!write_header(stream, HashValue, netDescription)) return false;
@@ -178,24 +203,32 @@ namespace Stockfish::Eval::NNUE {
   }
 
   template<bool Squared>
-  static Value evaluate_quick(const Position& pos) {
-    alignas(CacheLineSize) TransformedFeatureType input[2 * QuickWidth];
-    quickTransformer->transform(pos, input, 0);
+  static Value evaluate_quick_head(const TransformedFeatureType* input, const QuickHead& head) {
     constexpr int Scale = Squared ? 127 * 127 : 127;
-    std::int64_t sum = std::int64_t(quickBias) * Scale;
+    std::int64_t sum = std::int64_t(head.bias) * Scale;
     for (IndexType i = 0; i < 2 * QuickWidth; ++i)
     {
       const int x = input[i];
-      sum += (Squared ? x * x : x) * quickWeights[i];
+      sum += (Squared ? x * x : x) * head.weights[i];
     }
     return Value(sum / (Scale * OutputScale));
+  }
+
+  static Value evaluate_quick_head(const TransformedFeatureType* input, std::size_t bucket) {
+    const bool squared = quickHeadHash == QuickSCReLU || quickHeadHash == Quick8SCReLU;
+    const auto& head = quickHeads[bucket];
+    return squared ? evaluate_quick_head<true>(input, head) : evaluate_quick_head<false>(input, head);
   }
 
   // Evaluation function. Perform differential calculation.
   Value evaluate(const Position& pos, bool adjusted) {
 
     if (quickTransformer)
-      return quickHeadHash == QuickSCReLU ? evaluate_quick<true>(pos) : evaluate_quick<false>(pos);
+    {
+      alignas(CacheLineSize) TransformedFeatureType input[2 * QuickWidth];
+      quickTransformer->transform(pos, input, 0);
+      return evaluate_quick_head(input, quick_head_count(quickHeadHash) == 1 ? 0 : piece_count_bucket(pos));
+    }
 
     // We manually align the arrays on the stack because with gcc < 9.3
     // overaligning stack variables with alignas() doesn't work correctly.
@@ -218,7 +251,7 @@ namespace Stockfish::Eval::NNUE {
     ASSERT_ALIGNED(transformedFeatures, alignment);
     ASSERT_ALIGNED(buffer, alignment);
 
-    const std::size_t bucket = std::min((pos.count<ALL_PIECES>() - 1) * 8 / currentNnueVariant->nnueMaxPieces, 7);
+    const std::size_t bucket = piece_count_bucket(pos);
     const auto psqt = featureTransformer->transform(pos, transformedFeatures, bucket);
     const auto output = network[bucket]->propagate(transformedFeatures, buffer);
 
@@ -249,7 +282,12 @@ namespace Stockfish::Eval::NNUE {
     if (quickTransformer)
     {
       NnueEvalTrace result{};
-      result.positional[0] = evaluate(pos, false);
+      alignas(CacheLineSize) TransformedFeatureType input[2 * QuickWidth];
+      quickTransformer->transform(pos, input, 0);
+      const auto count = quick_head_count(quickHeadHash);
+      result.correctBucket = count == 1 ? 0 : piece_count_bucket(pos);
+      for (std::size_t bucket = 0; bucket < count; ++bucket)
+        result.positional[bucket] = evaluate_quick_head(input, bucket);
       return result;
     }
 
@@ -275,7 +313,7 @@ namespace Stockfish::Eval::NNUE {
     ASSERT_ALIGNED(buffer, alignment);
 
     NnueEvalTrace t{};
-    t.correctBucket = std::min((pos.count<ALL_PIECES>() - 1) * 8 / currentNnueVariant->nnueMaxPieces, 7);
+    t.correctBucket = piece_count_bucket(pos);
     for (std::size_t bucket = 0; bucket < LayerStacks; ++bucket) {
       const auto psqt = featureTransformer->transform(pos, transformedFeatures, bucket);
       const auto output = network[bucket]->propagate(transformedFeatures, buffer);
@@ -432,7 +470,7 @@ namespace Stockfish::Eval::NNUE {
        << "|            |   (PSQT)   |  (Layers)  |            |\n"
        << "+------------+------------+------------+------------+\n";
 
-    for (std::size_t bucket = 0; bucket < (quickTransformer ? 1 : LayerStacks); ++bucket)
+    for (std::size_t bucket = 0; bucket < (quickTransformer ? quick_head_count(quickHeadHash) : LayerStacks); ++bucket)
     {
       char buffer[3][8];
       std::memset(buffer, '\0', sizeof(buffer));
