@@ -43,6 +43,7 @@ typedef bool(*fun3_t)(HANDLE, CONST GROUP_AFFINITY*, PGROUP_AFFINITY);
 #include <iomanip>
 #include <iostream>
 #include <sstream>
+#include <string_view>
 #include <vector>
 #include <cstdlib>
 
@@ -154,12 +155,8 @@ static string build_version() {
   ss << "-m";
 #endif
   ss << '-';
-#ifdef GIT_SHA
-  #define FSF_STRINGIFY_IMPL(value) #value
-  #define FSF_STRINGIFY(value) FSF_STRINGIFY_IMPL(value)
-  ss << FSF_STRINGIFY(GIT_SHA);
-  #undef FSF_STRINGIFY
-  #undef FSF_STRINGIFY_IMPL
+#ifdef FSF_BUILD_COMMIT
+  ss << string_view(FSF_BUILD_COMMIT).substr(0, 8);
 #else
   ss << "nogit";
 #endif
@@ -184,6 +181,11 @@ string engine_info(bool to_uci, bool to_xboard) {
 
 string build_info() {
   string result = "version=" + build_version();
+#ifdef FSF_BUILD_COMMIT
+  result += " commit=" FSF_BUILD_COMMIT;
+#else
+  result += " commit=unknown";
+#endif
 #ifdef FSF_BUILD_OPTIONS
   if (*FSF_BUILD_OPTIONS)
       result += " " FSF_BUILD_OPTIONS;

@@ -1082,7 +1082,7 @@ $(DATAGEN_OBJS): private CXXFLAGS += -MMD -MP
 
 # Source archives can be unpacked inside an unrelated Git checkout.
 build_git_sha = $(shell if prefix=$$(git -C .. rev-parse --show-prefix 2>/dev/null) && \
-    [ -z "$$prefix" ]; then git -C .. rev-parse HEAD 2>/dev/null | cut -c 1-8; fi)
+    [ -z "$$prefix" ]; then git -C .. rev-parse HEAD 2>/dev/null; fi)
 BUILD_GIT_SHA := $(build_git_sha)
 ifneq ($(BUILD_GIT_SHA),)
 BUILD_GIT_DATE := $(shell git -C .. show -s --date=format:%Y%m%d --format=%cd HEAD 2>/dev/null)
@@ -1091,7 +1091,7 @@ BUILD_GIT_DIRTY := $(shell if status=$$(GIT_OPTIONAL_LOCKS=0 git -C .. status \
 endif
 
 build_info_string = $(call shell_quote,"$(subst ",\",$(subst \,\\,$(1)))")
-BUILD_INFO_CPPFLAGS := $(if $(BUILD_GIT_SHA),-DGIT_SHA=$(BUILD_GIT_SHA)) \
+BUILD_INFO_CPPFLAGS := $(if $(BUILD_GIT_SHA),-DFSF_BUILD_COMMIT=$(call build_info_string,$(BUILD_GIT_SHA))) \
     $(if $(BUILD_GIT_DATE),-DGIT_DATE=$(BUILD_GIT_DATE)) \
     $(if $(BUILD_GIT_DIRTY),-DGIT_DIFFINDEX=1) \
     -DFSF_BUILD_OPTIONS=$(call build_info_string,$(FSF_EXPLICIT_BUILD_OPTIONS))

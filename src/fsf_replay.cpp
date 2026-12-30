@@ -191,6 +191,11 @@ struct Replay {
 extern "C" {
 REPLAY_EXPORT unsigned binz_replay_abi() { return training_data::replay_abi; }
 
+REPLAY_EXPORT const char *binz_replay_build_info() {
+    static const auto info = Stockfish::build_info();
+    return info.c_str();
+}
+
 REPLAY_EXPORT void *binz_replay_open(const char *name, const char *path, unsigned files, unsigned ranks,
                                     unsigned types, unsigned kings, char *error, std::size_t capacity) {
     try {
