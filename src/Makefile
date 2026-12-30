@@ -1086,8 +1086,8 @@ build_git_sha = $(shell if prefix=$$(git -C .. rev-parse --show-prefix 2>/dev/nu
 BUILD_GIT_SHA := $(build_git_sha)
 ifneq ($(BUILD_GIT_SHA),)
 BUILD_GIT_DATE := $(shell git -C .. show -s --date=format:%Y%m%d --format=%cd HEAD 2>/dev/null)
-BUILD_GIT_DIRTY := $(shell git -C .. diff --quiet --no-ext-diff HEAD -- 2>/dev/null; \
-    if [ $$? -eq 1 ]; then printf yes; fi)
+BUILD_GIT_DIRTY := $(shell if status=$$(GIT_OPTIONAL_LOCKS=0 git -C .. status \
+    --porcelain=v1 --untracked-files=no 2>/dev/null) && [ -n "$$status" ]; then printf yes; fi)
 endif
 
 build_info_string = $(call shell_quote,"$(subst ",\",$(subst \,\\,$(1)))")
