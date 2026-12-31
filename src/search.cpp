@@ -1185,6 +1185,9 @@ moves_loop: // When in check, search starts from here
 
       // Step 13. Pruning at shallow depth (~200 Elo)
       if (  !rootNode
+#ifdef USE_ZSTD
+          && (!PvNode || Limits.pruneAtShallowDepth)
+#endif
           && !pos.variant()->hasFreeze && !pos.variant()->hasMissile
           && (pos.non_pawn_material(us) || pos.count<ALL_PIECES>(us) == pos.count<PAWN>(us))
           && bestValue > VALUE_TB_LOSS_IN_MAX_PLY)
@@ -2325,9 +2328,10 @@ void Tablebases::rank_root_moves(Position& pos, Search::RootMoves& rootMoves) {
 #ifdef USE_ZSTD
 namespace Search {
 
-void prepare_training_search() {
+void prepare_training_search(bool pruneAtShallowDepth) {
   Limits = LimitsType{};
   Limits.training = true;
+  Limits.pruneAtShallowDepth = pruneAtShallowDepth;
   Limits.infinite = true;
   // Root tablebase ranking changes global state. Training searches run independently.
   TB::Cardinality = 0;

@@ -99,6 +99,7 @@ namespace Stockfish::Tools
             float write_out_draw_game_in_training_data_generation = 1;
             bool detect_draw_by_consecutive_low_score = true;
             bool detect_draw_by_insufficient_mating_material = true;
+            bool prune_at_shallow_depth = true;
             bool filter_captures = true;
             bool filter_checks = false;
             bool filter_promotions = false;
@@ -253,7 +254,7 @@ namespace Stockfish::Tools
 
         last_stats_report_time = now();
 
-        Search::prepare_training_search();
+        Search::prepare_training_search(params.prune_at_shallow_depth);
 
         std::atomic<uint64_t> counter{0};
         std::atomic<uint64_t> draw_counter{0};
@@ -933,6 +934,7 @@ namespace Stockfish::Tools
                 Options["UCI_Chess960"] = std::string("false");
                 Options["UCI_AnalyseMode"] = std::string("false");
                 Options["UCI_LimitStrength"] = std::string("false");
+                params.prune_at_shallow_depth = false;
             }
             else
             {
@@ -1031,6 +1033,7 @@ namespace Stockfish::Tools
             << "  - keep_draws             = " << params.write_out_draw_game_in_training_data_generation << endl
             << "  - draw by low score      = " << params.detect_draw_by_consecutive_low_score << endl
             << "  - draw by insuff. mat.   = " << params.detect_draw_by_insufficient_mating_material << endl
+            << "  - PruneAtShallowDepth    = " << params.prune_at_shallow_depth << endl
             << "  - filter_captures        = " << params.filter_captures << endl
             << "  - filter_checks          = " << params.filter_checks << endl
             << "  - filter_promotions      = " << params.filter_promotions << endl;

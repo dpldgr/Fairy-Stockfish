@@ -104,6 +104,7 @@ struct LimitsType {
   Value mandatoryResult = VALUE_NONE;
 #ifdef USE_ZSTD
   bool training = false;
+  bool pruneAtShallowDepth = true;
 #endif
 };
 
@@ -113,7 +114,7 @@ void init();
 void clear();
 
 #ifdef USE_ZSTD
-void prepare_training_search();
+void prepare_training_search(bool pruneAtShallowDepth);
 std::pair<Value, std::vector<Move>> training_search(Position& pos, int depth,
                                                   size_t multiPV = 1, uint64_t nodesLimit = 0);
 #endif
