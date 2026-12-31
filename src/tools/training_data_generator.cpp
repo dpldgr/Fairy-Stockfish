@@ -26,6 +26,7 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <filesystem>
 #include <iomanip>
 #include <limits>
 #include <list>
@@ -40,6 +41,8 @@ using namespace std;
 
 namespace Stockfish::Tools
 {
+    namespace fs = std::filesystem;
+
     // Class to generate sfen with multiple threads
     struct TrainingDataGenerator
     {
@@ -93,6 +96,7 @@ namespace Stockfish::Tools
             SfenOutputType sfen_format = SfenOutputType::Bin;
             BinzOptions binz_options;
             bool binz_replay = false;
+            bool dual_output = false;
 
             std::string seed;
 
@@ -136,8 +140,17 @@ namespace Stockfish::Tools
         {
             if (prm.binz_replay)
             {
-                replay_writer = create_binz_replay_output(prm.output_file_name, prm.binz_options,
+                auto filename = prm.output_file_name;
+                if (prm.dual_output)
+                {
+                    if (!open_dual_output())
+                        return;
+                    filename = (dual_stage / "corpus").u8string();
+                }
+                replay_writer = create_binz_replay_output(filename, prm.binz_options,
                                     *variants.find(Options["UCI_Variant"])->second, prm.save_every);
+                if (replay_writer && !replay_writer->good())
+                    packing_failed = true;
             }
             else
                 sfen_writer = std::make_unique<SfenWriter>(prm.output_file_name, prm.num_threads,
@@ -168,6 +181,17 @@ namespace Stockfish::Tools
             std::cout << prngs[0] << std::endl;
         }
 
+        ~TrainingDataGenerator()
+        {
+            if (!dual_stage.empty())
+            {
+                dual_bin.close();
+                replay_writer.reset();
+                std::error_code ignored;
+                fs::remove_all(dual_stage, ignored);
+            }
+        }
+
         bool generate(uint64_t limit);
 
     private:
@@ -182,15 +206,65 @@ namespace Stockfish::Tools
         std::unique_ptr<SfenWriter> sfen_writer;
         std::unique_ptr<BinzReplayOutput> replay_writer;
         std::mutex replay_mutex;
+        fs::path dual_stage;
+        std::ofstream dual_bin;
+
+        bool open_dual_output()
+        {
+            const auto base = params.output_file_name;
+            std::error_code error;
+            if (fs::exists(fs::u8path(base + ".bin"), error) || error
+                || fs::exists(fs::u8path(base + ".binz"), error) || error)
+            {
+                sync_cout << "ERROR: Dual output destination already exists or is inaccessible." << sync_endl;
+                return false;
+            }
+            const auto stage = fs::u8path(base + ".dual.tmp");
+            if (!fs::create_directory(stage, error))
+            {
+                sync_cout << "ERROR: Cannot create dual output staging directory: " << stage.u8string() << sync_endl;
+                return false;
+            }
+            dual_stage = stage;
+            dual_bin.open(stage / "corpus.bin", std::ios::binary);
+            if (!dual_bin)
+                sync_cout << "ERROR: Cannot open staged PackedSfen output." << sync_endl;
+            return bool(dual_bin);
+        }
 
         bool output_failed() const
         {
-            return packing_failed || (params.binz_replay ? !replay_writer || !replay_writer->good() : sfen_writer->has_failed());
+            return packing_failed || (params.binz_replay ? !replay_writer : sfen_writer->has_failed());
         }
 
         bool finish_output()
         {
-            return params.binz_replay ? replay_writer && replay_writer->finish() : sfen_writer->finish();
+            if (!params.binz_replay)
+                return sfen_writer->finish();
+            if (!replay_writer || !replay_writer->finish())
+                return false;
+            if (!params.dual_output)
+                return true;
+
+            dual_bin.close();
+            if (!dual_bin)
+                return false;
+            const auto packed = fs::u8path(params.output_file_name + ".bin");
+            const auto delta = fs::u8path(params.output_file_name + ".binz");
+            std::error_code error;
+            fs::create_hard_link(dual_stage / "corpus.bin", packed, error);
+            if (!error)
+            {
+                fs::create_hard_link(dual_stage / "corpus.binz", delta, error);
+                if (!error)
+                    return true;
+                std::error_code rollback;
+                fs::remove(packed, rollback);
+                if (rollback)
+                    sync_cout << "ERROR: Cannot remove unpaired PackedSfen output: " << rollback.message() << sync_endl;
+            }
+            sync_cout << "ERROR: Cannot publish dual output: " << error.message() << sync_endl;
+            return false;
         }
 
         std::atomic_bool packing_failed{false};
@@ -231,7 +305,7 @@ namespace Stockfish::Tools
             uint64_t limit,
             Color result_color);
 
-        bool commit_replay(Thread& th, const vector<ReplayPly>& moves, size_t retained, int8_t result,
+        bool commit_replay(Thread& th, const vector<ReplayPly>& moves, PSVector& packed, size_t retained, int8_t result,
                            Color result_color, std::atomic<uint64_t>& counter,
                            std::atomic<uint64_t>& draw_counter, uint64_t limit);
 
@@ -249,7 +323,7 @@ namespace Stockfish::Tools
     bool TrainingDataGenerator::generate(uint64_t limit)
     {
         if (output_failed() || !limit)
-            return finish_output();
+            return !params.dual_output && finish_output();
 
         last_stats_report_time = now();
 
@@ -322,7 +396,7 @@ namespace Stockfish::Tools
             size_t retained = 0;
             if (params.binz_replay)
                 replay_moves.reserve(params.write_maxply);
-            else
+            if (!params.binz_replay || params.dual_output)
                 packed_sfens.reserve(params.write_maxply + MAX_PLY);
 
             // Precomputed flags. Used internally by choose_random_move.
@@ -339,7 +413,7 @@ namespace Stockfish::Tools
 
             auto flush_psv = [&](int8_t result) {
                 if (params.binz_replay)
-                    quit = commit_replay(th, replay_moves, retained, result, pos.side_to_move(),
+                    quit = commit_replay(th, replay_moves, packed_sfens, retained, result, pos.side_to_move(),
                                          counter, draw_counter, limit);
                 else
                     quit = commit_psv(th, packed_sfens, result, counter, draw_counter, limit, pos.side_to_move());
@@ -411,7 +485,7 @@ namespace Stockfish::Tools
                         search_value -=  6 * 1200 / (5 * pos.checks_remaining( pos.side_to_move()))
                                        - 6 * 1200 / (5 * pos.checks_remaining(~pos.side_to_move()));
                     }
-                    if (!params.binz_replay)
+                    if (!params.binz_replay || params.dual_output)
                     {
                         auto& psv = packed_sfens.emplace_back();
                         if (!sfen_pack(pos, psv.sfen))
@@ -423,7 +497,7 @@ namespace Stockfish::Tools
                         }
                         psv.score = search_value;
                         psv.move = std::uint16_t(search_pv[0]);
-                        psv.gamePly = ply;
+                        psv.gamePly = params.dual_output ? pos.game_ply() : ply;
                     }
                 }
 
@@ -752,7 +826,7 @@ namespace Stockfish::Tools
     }
 
     bool TrainingDataGenerator::commit_replay(
-        Thread& th, const vector<ReplayPly>& moves, size_t retained, int8_t result,
+        Thread& th, const vector<ReplayPly>& moves, PSVector& packed, size_t retained, int8_t result,
         Color result_color, std::atomic<uint64_t>& counter, std::atomic<uint64_t>& draw_counter, uint64_t limit)
     {
         // Append complete games in one order so a block never interleaves two workers' moves.
@@ -765,7 +839,22 @@ namespace Stockfish::Tools
         const auto count = std::min<uint64_t>(retained, limit - counter);
         const auto white_result = std::int8_t(result_color == WHITE ? result : -result);
         if (!replay_writer->write_game(moves, count, white_result, th))
+        {
+            packing_failed = true;
             return true;
+        }
+        if (params.dual_output)
+        {
+            assert(packed.size() == retained);
+            for (size_t i = 0; i < count; ++i)
+                packed[i].game_result = (packed[i].sfen.data[0] & 1) ? -white_result : white_result;
+            if (!dual_bin.write(reinterpret_cast<const char*>(packed.data()), count * sizeof(PackedSfenValue)))
+            {
+                packing_failed = true;
+                sync_cout << "ERROR: Cannot write staged PackedSfen output." << sync_endl;
+                return true;
+            }
+        }
         for (uint64_t i = 0; i < count; ++i)
         {
             draw_counter += result == 0;
@@ -822,7 +911,7 @@ namespace Stockfish::Tools
         bool random_file_name = false;
         std::string sfen_format = "bin";
         bool binz_options_given = false;
-        std::string binz_record_type = "packedsfen";
+        std::string binz_record_type;
 
         auto read_integer = [&](auto& value) {
             std::string argument;
@@ -941,8 +1030,18 @@ namespace Stockfish::Tools
             }
         }
 
-        if (sfen_format == "binz")
+        params.dual_output = sfen_format == "dual";
+        if (params.dual_output && ((!binz_record_type.empty() && binz_record_type != "replay")
+                                  || !loop_max || params.save_every < loop_max))
         {
+            cout << "ERROR: data_format dual requires a positive count, a single output pair, "
+                    "and checkpoint-delta BINZ.\n";
+            return;
+        }
+        if (sfen_format == "binz" || params.dual_output)
+        {
+            if (binz_record_type.empty())
+                binz_record_type = params.dual_output ? "replay" : "packedsfen";
             if (!valid_binz_level(params.binz_options.zstd_level))
             {
                 cout << "ERROR: zstd-level is outside the supported Zstd range for BINZ.\n";
@@ -962,6 +1061,8 @@ namespace Stockfish::Tools
             }
             if (has_extension(params.output_file_name, "binz"))
                 params.output_file_name.resize(params.output_file_name.size() - 5);
+            else if (params.dual_output && has_extension(params.output_file_name, "bin"))
+                params.output_file_name.resize(params.output_file_name.size() - 4);
         }
         else
         {
@@ -975,7 +1076,7 @@ namespace Stockfish::Tools
         }
 
         const Variant& variant = *variants.find(Options["UCI_Variant"])->second;
-        if (!params.binz_replay && ((variant.maxFile + 1) * (variant.maxRank + 1) > 128
+        if ((!params.binz_replay || params.dual_output) && ((variant.maxFile + 1) * (variant.maxRank + 1) > 128
                                    || popcount(variant.pieceTypes) - bool(variant.nnueKing) > 15))
         {
             cout << "ERROR: This variant exceeds the packed SFEN square or piece limit. Use BINZ replay.\n";
@@ -1035,7 +1136,7 @@ namespace Stockfish::Tools
             << "  - filter_checks          = " << params.filter_checks << endl
             << "  - filter_promotions      = " << params.filter_promotions << endl;
         if (params.sfen_format == SfenOutputType::Binz)
-            std::cout << "  - data_format            = binz\n"
+            std::cout << "  - data_format            = " << sfen_format << '\n'
                       << "  - binz-record-type       = " << binz_record_type << '\n'
                       << "  - block-size             = " << params.binz_options.block_size << '\n'
                       << "  - zstd-level             = " << params.binz_options.zstd_level << endl;
