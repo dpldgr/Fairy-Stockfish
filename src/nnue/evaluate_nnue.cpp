@@ -44,20 +44,31 @@ namespace Stockfish::Eval::NNUE {
   // Quick Starter shares a transformer across its direct output heads.
   constexpr std::uint32_t QuickSCReLU = 0xa2561001u;
   constexpr std::uint32_t QuickCReLU = 0xa2561002u;
+  constexpr std::uint32_t QuickDual = 0xa2561003u;
   constexpr std::uint32_t Quick8SCReLU = 0xa2568001u;
   constexpr std::uint32_t Quick8CReLU = 0xa2568002u;
+  constexpr std::uint32_t Quick8Dual = 0xa2568003u;
+  constexpr IndexType QuickHeadInputs = 2 * QuickWidth;
   struct QuickHead {
     std::int32_t bias;
-    std::int16_t weights[2 * QuickWidth];
+    std::int16_t weights[2 * QuickHeadInputs];
   };
   LargePagePtr<QuickFeatureTransformer> quickTransformer;
   std::uint32_t quickHeadHash;
   std::array<QuickHead, LayerStacks> quickHeads;
 
   static std::size_t quick_head_count(std::uint32_t hash) {
-    if (hash == QuickSCReLU || hash == QuickCReLU)
+    if (hash == QuickSCReLU || hash == QuickCReLU || hash == QuickDual)
       return 1;
-    return hash == Quick8SCReLU || hash == Quick8CReLU ? LayerStacks : 0;
+    return hash == Quick8SCReLU || hash == Quick8CReLU || hash == Quick8Dual ? LayerStacks : 0;
+  }
+
+  static bool quick_dual_activation(std::uint32_t hash) {
+    return hash == QuickDual || hash == Quick8Dual;
+  }
+
+  static IndexType quick_head_weight_count(std::uint32_t hash) {
+    return QuickHeadInputs * (quick_dual_activation(hash) ? 2 : 1);
   }
 
   static std::size_t piece_count_bucket(const Position& pos) {
@@ -157,7 +168,7 @@ namespace Stockfish::Eval::NNUE {
       for (std::size_t bucket = 0; bucket < count; ++bucket)
       {
         heads[bucket].bias = read_little_endian<std::int32_t>(stream);
-        read_little_endian<std::int16_t>(stream, heads[bucket].weights, 2 * QuickWidth);
+        read_little_endian<std::int16_t>(stream, heads[bucket].weights, quick_head_weight_count(head));
       }
       if (!stream || stream.peek() != std::ios::traits_type::eof())
         return false;
@@ -190,8 +201,8 @@ namespace Stockfish::Eval::NNUE {
       for (std::size_t bucket = 0; bucket < count; ++bucket)
       {
         write_little_endian<std::int32_t>(stream, quickHeads[bucket].bias);
-        for (auto weight : quickHeads[bucket].weights)
-          write_little_endian<std::int16_t>(stream, weight);
+        for (IndexType i = 0; i < quick_head_weight_count(quickHeadHash); ++i)
+          write_little_endian<std::int16_t>(stream, quickHeads[bucket].weights[i]);
       }
       return bool(stream);
     }
@@ -202,14 +213,16 @@ namespace Stockfish::Eval::NNUE {
     return (bool)stream;
   }
 
-  template<bool Squared>
+  template<bool Squared, bool Dual = false>
   static Value evaluate_quick_head(const TransformedFeatureType* input, const QuickHead& head) {
     constexpr int Scale = Squared ? 127 * 127 : 127;
     std::int64_t sum = std::int64_t(head.bias) * Scale;
-    for (IndexType i = 0; i < 2 * QuickWidth; ++i)
+    for (IndexType i = 0; i < QuickHeadInputs; ++i)
     {
       const int x = input[i];
       sum += (Squared ? x * x : x) * head.weights[i];
+      if constexpr (Dual)
+        sum += (x * 127) * head.weights[i + QuickHeadInputs];
     }
     return Value(sum / (Scale * OutputScale));
   }
@@ -217,6 +230,8 @@ namespace Stockfish::Eval::NNUE {
   static Value evaluate_quick_head(const TransformedFeatureType* input, std::size_t bucket) {
     const bool squared = quickHeadHash == QuickSCReLU || quickHeadHash == Quick8SCReLU;
     const auto& head = quickHeads[bucket];
+    if (quick_dual_activation(quickHeadHash))
+      return evaluate_quick_head<true, true>(input, head);
     return squared ? evaluate_quick_head<true>(input, head) : evaluate_quick_head<false>(input, head);
   }
 
